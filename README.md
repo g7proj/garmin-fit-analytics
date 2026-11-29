@@ -60,8 +60,9 @@ tests/
 - `GET /api/health` — Liveness check (`200 OK`).
 - `POST /api/v1/auth/login` · `POST /api/v1/auth/signup` · `POST /api/v1/auth/logout` — Session & invite-gated tenant registration.
 - `GET / PUT /api/v1/profile` — Athlete physiological profile (HR zones, FTP, body mass, units, IANA timezone).
-- `POST /api/v1/ingest/preflight` — Client-side SHA-256 batch deduplication check (`1..500` hashes).
+- `POST /api/v1/ingest/preflight` — Client-side SHA-256 batch deduplication check (`1..500` workout & sleep hashes).
 - `POST /api/v1/ingest/workout` — Multipart `.fit`, `.tcx`, `.gpx`, and `.zip` workout ingestion with RLS persistence.
+- `POST /api/v1/ingest/biometrics` — Multipart `.fit` monitoring/sleep, Garmin Connect `.json`/`.csv`, and `.zip` wellness ingestion with non-destructive `COALESCE` upserts.
 
 ## Self-Hosted Docker Deployment
 

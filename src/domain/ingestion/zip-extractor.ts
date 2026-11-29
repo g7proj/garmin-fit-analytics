@@ -14,16 +14,22 @@ export interface ZipSandboxLimits {
   readonly maxTotalUncompressedBytes?: number;
 }
 
-export interface ExtractedArchiveEntry {
+export type SupportedArchiveExtension = "fit" | "tcx" | "gpx" | "json" | "csv";
+
+export interface ExtractedArchiveEntry<
+  TExt extends SupportedArchiveExtension = "fit" | "tcx" | "gpx",
+> {
   readonly entryName: string;
-  readonly extension: "fit" | "tcx" | "gpx";
+  readonly extension: TExt;
   readonly bytes: Uint8Array;
 }
 
-export type ZipExtractionResult =
+export type ZipExtractionResult<
+  TExt extends SupportedArchiveExtension = "fit" | "tcx" | "gpx",
+> =
   | {
       readonly ok: true;
-      readonly entries: readonly ExtractedArchiveEntry[];
+      readonly entries: readonly ExtractedArchiveEntry<TExt>[];
       readonly warnings: readonly IngestionWarningCode[];
     }
   | {
@@ -65,23 +71,25 @@ function isIgnorableOsMetadata(entryName: string): boolean {
   );
 }
 
-function detectSupportedWorkoutExtension(
+function detectArchiveExtension<TExt extends SupportedArchiveExtension>(
   entryName: string,
-): "fit" | "tcx" | "gpx" | null {
+  allowedExtensions: ReadonlySet<TExt>,
+): TExt | null {
   const lower = entryName.toLowerCase();
-  if (lower.endsWith(".fit")) return "fit";
-  if (lower.endsWith(".tcx")) return "tcx";
-  if (lower.endsWith(".gpx")) return "gpx";
-  return null;
+  const dotIdx = lower.lastIndexOf(".");
+  if (dotIdx < 0) return null;
+  const ext = lower.slice(dotIdx + 1) as TExt;
+  return allowedExtensions.has(ext) ? ext : null;
 }
 
 /**
- * Safely inspects and decompresses supported workout files from a `.zip` archive buffer.
+ * Safely inspects and decompresses entries matching `allowedExtensions` from a `.zip` archive buffer.
  */
-export function extractWorkoutZipEntries(
+export function extractSafeZipEntries<TExt extends SupportedArchiveExtension>(
   archiveBytes: Uint8Array,
+  allowedExtensions: readonly TExt[],
   limits: ZipSandboxLimits = {},
-): ZipExtractionResult {
+): ZipExtractionResult<TExt> {
   if (archiveBytes.byteLength === 0) {
     return {
       ok: false,
@@ -112,6 +120,7 @@ export function extractWorkoutZipEntries(
     };
   }
 
+  const allowedSet = new Set<TExt>(allowedExtensions);
   const maxEntries = limits.maxEntries ?? DEFAULT_MAX_ENTRIES;
   const maxRatio = limits.maxCompressionRatio ?? DEFAULT_MAX_COMPRESSION_RATIO;
   const maxUncompressed =
@@ -170,7 +179,7 @@ export function extractWorkoutZipEntries(
           return false;
         }
 
-        const ext = detectSupportedWorkoutExtension(file.name);
+        const ext = detectArchiveExtension(file.name, allowedSet);
         if (!ext) {
           if (!warnings.includes("SKIPPED_UNSUPPORTED_ARCHIVE_ENTRY")) {
             warnings.push("SKIPPED_UNSUPPORTED_ARCHIVE_ENTRY");
@@ -199,7 +208,7 @@ export function extractWorkoutZipEntries(
   }
 
   let actualUncompressedTotal = 0;
-  const entries: ExtractedArchiveEntry[] = [];
+  const entries: ExtractedArchiveEntry<TExt>[] = [];
 
   for (const [name, content] of Object.entries(unzippedMap)) {
     actualUncompressedTotal += content.byteLength;
@@ -211,10 +220,9 @@ export function extractWorkoutZipEntries(
       };
     }
 
-    const ext = detectSupportedWorkoutExtension(name);
+    const ext = detectArchiveExtension(name, allowedSet);
     if (ext) {
-      // Sanitize entry label to basename only so internal directory structure is never echoed
-      const safeBasename = name.split(/[\\/]/).pop() ?? "workout";
+      const safeBasename = name.split(/[\\/]/).pop() ?? "entry";
       entries.push({
         entryName: safeBasename,
         extension: ext,
@@ -228,4 +236,14 @@ export function extractWorkoutZipEntries(
     entries,
     warnings,
   };
+}
+
+/**
+ * Safely inspects and decompresses supported workout files (`.fit`, `.tcx`, `.gpx`) from a `.zip` archive.
+ */
+export function extractWorkoutZipEntries(
+  archiveBytes: Uint8Array,
+  limits: ZipSandboxLimits = {},
+): ZipExtractionResult<"fit" | "tcx" | "gpx"> {
+  return extractSafeZipEntries(archiveBytes, ["fit", "tcx", "gpx"], limits);
 }

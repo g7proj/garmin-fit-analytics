@@ -1,0 +1,634 @@
+/**
+ * Stateless Garmin Connect / GDPR DI-Connect Wellness JSON and CSV decoders.
+ */
+
+import {
+  CalendarDateSchema,
+  createEmptyDailyBiometricDto,
+  type HypnogramStageDto,
+  mergeDailyBiometricDtos,
+  mergeSleepRecordDtos,
+  normalizeHrvStatus,
+  normalizeSleepQualifier,
+  type ParsedDailyBiometricDto,
+  type ParsedSleepRecordDto,
+  ParsedSleepRecordDtoSchema,
+} from "@/domain/biometrics/biometric-dto";
+import type {
+  BiometricParseResult,
+  BiometricParserOptions,
+} from "@/domain/ingestion/fit-biometrics-parser";
+import {
+  computeBytesSha256Hex,
+  resolveLocalCalendarDate,
+} from "@/domain/ingestion/workout-dto";
+
+const DEFAULT_MAX_WELLNESS_BYTES = 26_214_400;
+
+function asRecord(val: unknown): Record<string, unknown> | null {
+  return typeof val === "object" && val !== null && !Array.isArray(val)
+    ? (val as Record<string, unknown>)
+    : null;
+}
+
+function asNumber(val: unknown): number | null {
+  if (typeof val === "number" && Number.isFinite(val)) return val;
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    if (trimmed.length === 0 || trimmed === "--" || trimmed.toLowerCase() === "null") {
+      return null;
+    }
+    const num = Number(trimmed);
+    if (Number.isFinite(num)) return num;
+  }
+  return null;
+}
+
+function boundedInt(val: unknown, min: number, max: number): number | null {
+  const n = asNumber(val);
+  if (n === null) return null;
+  const r = Math.round(n);
+  return r >= min && r <= max ? r : null;
+}
+
+function boundedFloat(
+  val: unknown,
+  min: number,
+  max: number,
+  decimals = 2,
+): number | null {
+  const n = asNumber(val);
+  if (n === null || n < min || n > max) return null;
+  const factor = 10 ** decimals;
+  return Math.round(n * factor) / factor;
+}
+
+function pickField(
+  obj: Record<string, unknown>,
+  keys: readonly string[],
+): unknown {
+  for (const key of keys) {
+    const val = obj[key];
+    if (val !== undefined && val !== null && val !== "") {
+      return val;
+    }
+  }
+  return undefined;
+}
+
+function parseGarminTimestampToIso(val: unknown): string | null {
+  if (typeof val === "number" && Number.isFinite(val) && val > 0) {
+    const ms = val < 100_000_000_000 ? val * 1000 : val;
+    return new Date(ms).toISOString();
+  }
+  if (typeof val === "string" && val.trim().length > 0) {
+    const trimmed = val.trim();
+    const isoCandidate =
+      /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(trimmed)
+        ? `${trimmed.replace(" ", "T")}Z`
+        : trimmed;
+    const d = new Date(isoCandidate);
+    if (!Number.isNaN(d.getTime())) {
+      return d.toISOString();
+    }
+  }
+  return null;
+}
+
+function parseHypnogramLevels(
+  rawLevels: unknown,
+  sleepStartMs: number,
+): HypnogramStageDto[] {
+  if (!Array.isArray(rawLevels)) return [];
+  const stages: HypnogramStageDto[] = [];
+
+  for (const item of rawLevels) {
+    const obj = asRecord(item);
+    if (!obj) continue;
+    const startIso = parseGarminTimestampToIso(obj["startGMT"] ?? obj["startTimeGMT"]);
+    const rawStage = String(obj["activityLevel"] ?? obj["stage"] ?? "").toLowerCase();
+
+    let stage: "deep" | "light" | "rem" | "awake" | null = null;
+    if (rawStage === "deep" || rawStage === "0") stage = "deep";
+    else if (rawStage === "light" || rawStage === "1") stage = "light";
+    else if (rawStage === "rem" || rawStage === "2") stage = "rem";
+    else if (rawStage === "awake" || rawStage === "3") stage = "awake";
+
+    if (startIso && stage) {
+      const offsetSec = Math.max(
+        0,
+        Math.round((new Date(startIso).getTime() - sleepStartMs) / 1000),
+      );
+      stages.push({ start_offset_sec: offsetSec, stage });
+    }
+  }
+  return stages;
+}
+
+async function extractSleepDtoFromRecord(
+  rawObj: Record<string, unknown>,
+  timezoneIana: string,
+  payloadHash: string,
+): Promise<ParsedSleepRecordDto | null> {
+  const dto = asRecord(rawObj["dailySleepDTO"]) ?? rawObj;
+
+  const startIso = parseGarminTimestampToIso(
+    pickField(dto, ["sleepStartTimestampGMT", "sleepStartAt"]),
+  );
+  const endIso = parseGarminTimestampToIso(
+    pickField(dto, ["sleepEndTimestampGMT", "sleepEndAt"]),
+  );
+
+  if (!startIso || !endIso || new Date(endIso).getTime() <= new Date(startIso).getTime()) {
+    return null;
+  }
+
+  const deepSec = Math.max(0, boundedInt(dto["deepSleepSeconds"], 0, 86_400) ?? 0);
+  const lightSec = Math.max(0, boundedInt(dto["lightSleepSeconds"], 0, 86_400) ?? 0);
+  const remSec = Math.max(0, boundedInt(dto["remSleepSeconds"], 0, 86_400) ?? 0);
+  const awakeSec = Math.max(0, boundedInt(dto["awakeSleepSeconds"], 0, 86_400) ?? 0);
+  const explicitSleepSec = boundedInt(dto["sleepTimeSeconds"], 0, 86_400);
+  const totalSleepSec = explicitSleepSec ?? deepSec + lightSec + remSec;
+
+  if (totalSleepSec <= 0 || totalSleepSec > 86_400) {
+    return null;
+  }
+
+  const rawCalendarDate =
+    typeof dto["calendarDate"] === "string" ? dto["calendarDate"].trim() : "";
+  const { localDate: computedWakeDate, resolvedTimezone } = resolveLocalCalendarDate(
+    endIso,
+    timezoneIana,
+  );
+  const calendarDate = CalendarDateSchema.safeParse(rawCalendarDate).success
+    ? rawCalendarDate
+    : computedWakeDate;
+
+  const sleepScoresObj = asRecord(dto["sleepScores"]);
+  const overallScoreObj = asRecord(sleepScoresObj?.["overall"]);
+  const score = boundedInt(
+    overallScoreObj?.["value"] ?? dto["overallSleepScore"] ?? dto["sleepScore"],
+    0,
+    100,
+  );
+  const qualifier = normalizeSleepQualifier(
+    overallScoreObj?.["qualifierKey"] ?? dto["sleepQualityQualifier"],
+    score,
+  );
+
+  const avgHrv = boundedFloat(
+    dto["avgOvernightHrv"] ?? rawObj["avgOvernightHrv"],
+    1,
+    350,
+  );
+
+  const rowSeedBytes = new TextEncoder().encode(
+    `${payloadHash}:${calendarDate}:${startIso}`,
+  );
+  const rowHash = await computeBytesSha256Hex(rowSeedBytes);
+
+  return ParsedSleepRecordDtoSchema.parse({
+    calendar_date: calendarDate,
+    sleep_start_at: startIso,
+    sleep_end_at: endIso,
+    timezone_iana: resolvedTimezone,
+    total_sleep_sec: totalSleepSec,
+    deep_sleep_sec: deepSec,
+    light_sleep_sec: lightSec,
+    rem_sleep_sec: remSec,
+    awake_sec: awakeSec,
+    nap_total_sec: Math.max(0, boundedInt(dto["napTimeSeconds"], 0, 43_200) ?? 0),
+    sleep_score: score,
+    sleep_quality_qualifier: qualifier,
+    avg_overnight_hr_bpm: boundedFloat(
+      dto["avgSleepHeartRate"] ?? dto["avgHeartRate"],
+      20,
+      220,
+    ),
+    lowest_overnight_hr_bpm: boundedInt(
+      dto["lowestHeartRate"] ?? dto["minHeartRate"],
+      20,
+      220,
+    ),
+    avg_overnight_hrv_ms: avgHrv,
+    avg_respiration_brpm: boundedFloat(dto["averageRespirationValue"], 4, 50, 1),
+    avg_spo2_pct: boundedFloat(dto["averageSpO2Value"], 50, 100, 1),
+    restless_moments_count: boundedInt(
+      dto["restlessMomentsCount"] ?? rawObj["restlessMomentsCount"],
+      0,
+      1000,
+    ),
+    hypnogram_stages: parseHypnogramLevels(
+      rawObj["sleepLevels"] ?? dto["sleepLevels"],
+      new Date(startIso).getTime(),
+    ),
+    source_payload_hash: rowHash,
+  });
+}
+
+function extractDailyBiometricPatchFromRecord(
+  rawObj: Record<string, unknown>,
+): (Partial<ParsedDailyBiometricDto> & { calendar_date: string }) | null {
+  const uds = asRecord(rawObj["dailySummary"]) ?? rawObj;
+  const rawDateVal = pickField(uds, ["calendarDate", "summaryDate"]);
+  const rawDate = typeof rawDateVal === "string" ? rawDateVal.trim() : "";
+
+  if (!CalendarDateSchema.safeParse(rawDate).success) {
+    return null;
+  }
+
+  const baselineObj = asRecord(uds["baseline"]);
+  const weightGrams = asNumber(uds["weightGrams"]);
+  const patch: Partial<ParsedDailyBiometricDto> & { calendar_date: string } = {
+    calendar_date: rawDate,
+    resting_hr_bpm: boundedInt(
+      pickField(uds, ["restingHeartRate", "currentDayRestingHeartRate"]),
+      20,
+      220,
+    ),
+    seven_day_avg_rhr_bpm: boundedFloat(
+      pickField(uds, ["sevenDayAvgRestingHeartRate", "lastSevenDaysAvgRestingHeartRate"]),
+      20,
+      220,
+    ),
+    min_hr_bpm: boundedInt(uds["minHeartRate"], 20, 220),
+    max_hr_bpm: boundedInt(uds["maxHeartRate"], 25, 255),
+    hrv_overnight_avg_ms: boundedFloat(
+      pickField(uds, ["lastNightAvg", "avgOvernightHrv"]),
+      1,
+      350,
+    ),
+    hrv_5min_high_ms: boundedFloat(uds["lastNight5MinHigh"], 1, 400),
+    hrv_7d_baseline_ms: boundedFloat(uds["weeklyAvg"], 1, 350),
+    hrv_baseline_low_ms: boundedFloat(
+      baselineObj?.["balancedLow"] ?? uds["baselineBalancedLow"],
+      0,
+      400,
+    ),
+    hrv_baseline_high_ms: boundedFloat(
+      baselineObj?.["balancedUpper"] ?? uds["baselineBalancedUpper"],
+      0,
+      400,
+    ),
+    hrv_status: normalizeHrvStatus(pickField(uds, ["hrvStatus", "status"])),
+    stress_avg: boundedInt(
+      pickField(uds, ["averageStressLevel", "allDayStressAverage"]),
+      0,
+      100,
+    ),
+    stress_max: boundedInt(uds["maxStressLevel"], 0, 100),
+    stress_rest_sec: boundedInt(uds["restStressDuration"], 0, 86_400),
+    stress_low_sec: boundedInt(uds["lowStressDuration"], 0, 86_400),
+    stress_medium_sec: boundedInt(uds["mediumStressDuration"], 0, 86_400),
+    stress_high_sec: boundedInt(uds["highStressDuration"], 0, 86_400),
+    body_battery_charged: boundedInt(uds["bodyBatteryChargedValue"], 0, 100),
+    body_battery_drained: boundedInt(uds["bodyBatteryDrainedValue"], 0, 100),
+    body_battery_high: boundedInt(uds["bodyBatteryHighestValue"], 0, 100),
+    body_battery_low: boundedInt(uds["bodyBatteryLowestValue"], 0, 100),
+    body_battery_wake: boundedInt(uds["bodyBatteryAtWakeTime"], 0, 100),
+    steps_count: boundedInt(pickField(uds, ["totalSteps", "steps"]), 0, 200_000),
+    floors_climbed: boundedFloat(uds["floorsAscended"], 0, 5000, 1),
+    active_kilocalories: boundedInt(uds["activeKilocalories"], 0, 30_000),
+    total_kilocalories: boundedInt(uds["totalKilocalories"], 0, 40_000),
+    moderate_intensity_min: boundedInt(uds["moderateIntensityMinutes"], 0, 1440),
+    vigorous_intensity_min: boundedInt(uds["vigorousIntensityMinutes"], 0, 1440),
+    body_mass_kg: boundedFloat(
+      uds["weightKg"] ?? (weightGrams !== null ? weightGrams / 1000 : null),
+      20,
+      300,
+    ),
+    body_fat_pct: boundedFloat(uds["bodyFatPercentage"], 1, 75, 1),
+    vo2max_running: boundedFloat(pickField(uds, ["vo2MaxValue", "vo2Max"]), 10, 99, 1),
+  };
+
+  const hasAnyMetric = Object.entries(patch).some(
+    ([key, val]) => key !== "calendar_date" && val !== null && val !== undefined,
+  );
+  return hasAnyMetric ? patch : null;
+}
+
+function collectCandidateRecords(root: unknown): Record<string, unknown>[] {
+  if (Array.isArray(root)) {
+    return root.map(asRecord).filter((r): r is Record<string, unknown> => r !== null);
+  }
+  const obj = asRecord(root);
+  if (!obj) return [];
+
+  const nestedLists = [
+    obj["hrvSummaries"],
+    obj["sleepData"],
+    obj["dailySummaries"],
+    obj["allMetrics"],
+  ];
+  const collected: Record<string, unknown>[] = [];
+  for (const list of nestedLists) {
+    if (Array.isArray(list)) {
+      for (const item of list) {
+        const rec = asRecord(item);
+        if (rec) collected.push(rec);
+      }
+    }
+  }
+  return collected.length > 0 ? collected : [obj];
+}
+
+/**
+ * Decodes Garmin Connect / DI-Connect wellness JSON exports.
+ */
+export async function parseGarminWellnessJsonBytes(
+  bytes: Uint8Array,
+  options: BiometricParserOptions = {},
+): Promise<BiometricParseResult> {
+  const maxBytes = options.maxPayloadBytes ?? DEFAULT_MAX_WELLNESS_BYTES;
+  if (bytes.byteLength === 0) {
+    return { ok: false, errorCode: "EMPTY_PAYLOAD", message: "Uploaded JSON file is empty." };
+  }
+  if (bytes.byteLength > maxBytes) {
+    return {
+      ok: false,
+      errorCode: "PAYLOAD_TOO_LARGE",
+      message: `JSON file exceeds maximum allowed size of ${maxBytes} bytes.`,
+    };
+  }
+
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(new TextDecoder("utf-8").decode(bytes));
+  } catch {
+    return {
+      ok: false,
+      errorCode: "SCHEMA_VALIDATION_FAILED",
+      message: "Invalid JSON syntax in Garmin wellness export.",
+    };
+  }
+
+  const timezoneIana = options.defaultTimezone ?? "UTC";
+  const payloadHash = await computeBytesSha256Hex(bytes);
+  const candidates = collectCandidateRecords(parsedJson);
+
+  const sleepByDate = new Map<string, ParsedSleepRecordDto>();
+  const dailyByDate = new Map<string, ParsedDailyBiometricDto>();
+
+  for (const record of candidates) {
+    const sleep = await extractSleepDtoFromRecord(record, timezoneIana, payloadHash);
+    if (sleep) {
+      const existingSleep = sleepByDate.get(sleep.calendar_date);
+      sleepByDate.set(
+        sleep.calendar_date,
+        existingSleep ? mergeSleepRecordDtos(existingSleep, sleep) : sleep,
+      );
+
+      if (sleep.avg_overnight_hrv_ms !== null) {
+        const prevDaily =
+          dailyByDate.get(sleep.calendar_date) ??
+          createEmptyDailyBiometricDto(sleep.calendar_date);
+        dailyByDate.set(
+          sleep.calendar_date,
+          mergeDailyBiometricDtos(prevDaily, {
+            calendar_date: sleep.calendar_date,
+            hrv_overnight_avg_ms: sleep.avg_overnight_hrv_ms,
+          }),
+        );
+      }
+    }
+
+    const dailyPatch = extractDailyBiometricPatchFromRecord(record);
+    if (dailyPatch) {
+      const prevDaily =
+        dailyByDate.get(dailyPatch.calendar_date) ??
+        createEmptyDailyBiometricDto(dailyPatch.calendar_date);
+      dailyByDate.set(
+        dailyPatch.calendar_date,
+        mergeDailyBiometricDtos(prevDaily, dailyPatch),
+      );
+    }
+  }
+
+  if (sleepByDate.size === 0 && dailyByDate.size === 0) {
+    return {
+      ok: false,
+      errorCode: "NO_WORKOUT_DATA_FOUND",
+      message: "JSON export contains no recognizable Garmin sleep, HRV, or daily health metrics.",
+    };
+  }
+
+  return {
+    ok: true,
+    sleepRecords: [...sleepByDate.values()].sort((a, b) =>
+      a.calendar_date.localeCompare(b.calendar_date),
+    ),
+    dailyBiometrics: [...dailyByDate.values()].sort((a, b) =>
+      a.calendar_date.localeCompare(b.calendar_date),
+    ),
+    warnings: [],
+  };
+}
+
+function splitCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let current = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === "," && !inQuotes) {
+      cells.push(current.trim());
+      current = "";
+    } else {
+      current += ch ?? "";
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function normalizeCsvHeader(header: string): string {
+  return header.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+}
+
+/**
+ * Decodes Garmin Connect wellness CSV summaries.
+ */
+export async function parseGarminWellnessCsvBytes(
+  bytes: Uint8Array,
+  options: BiometricParserOptions = {},
+): Promise<BiometricParseResult> {
+  const maxBytes = options.maxPayloadBytes ?? DEFAULT_MAX_WELLNESS_BYTES;
+  if (bytes.byteLength === 0) {
+    return { ok: false, errorCode: "EMPTY_PAYLOAD", message: "Uploaded CSV file is empty." };
+  }
+  if (bytes.byteLength > maxBytes) {
+    return {
+      ok: false,
+      errorCode: "PAYLOAD_TOO_LARGE",
+      message: `CSV file exceeds maximum allowed size of ${maxBytes} bytes.`,
+    };
+  }
+
+  const lines = new TextDecoder("utf-8")
+    .decode(bytes)
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+  const headerLine = lines[0];
+  if (!headerLine || lines.length < 2) {
+    return {
+      ok: false,
+      errorCode: "NO_WORKOUT_DATA_FOUND",
+      message: "CSV file must contain a header row and at least one data row.",
+    };
+  }
+
+  const headers = splitCsvLine(headerLine).map(normalizeCsvHeader);
+  const timezoneIana = options.defaultTimezone ?? "UTC";
+  const payloadHash = await computeBytesSha256Hex(bytes);
+
+  const sleepByDate = new Map<string, ParsedSleepRecordDto>();
+  const dailyByDate = new Map<string, ParsedDailyBiometricDto>();
+
+  for (let rowIdx = 1; rowIdx < lines.length; rowIdx++) {
+    const line = lines[rowIdx];
+    if (!line) continue;
+    const cols = splitCsvLine(line);
+    const rowMap: Record<string, string> = {};
+    for (let c = 0; c < headers.length; c++) {
+      const h = headers[c];
+      if (h) {
+        rowMap[h] = cols[c] ?? "";
+      }
+    }
+
+    const rawDateVal = pickField(rowMap, ["calendar_date", "date"]);
+    const rawDate = typeof rawDateVal === "string" ? rawDateVal.trim() : "";
+    if (!CalendarDateSchema.safeParse(rawDate).success) {
+      continue;
+    }
+
+    const dailyPatch: Partial<ParsedDailyBiometricDto> & { calendar_date: string } = {
+      calendar_date: rawDate,
+      resting_hr_bpm: boundedInt(
+        pickField(rowMap, ["resting_heart_rate", "resting_hr_bpm", "rhr"]),
+        20,
+        220,
+      ),
+      hrv_overnight_avg_ms: boundedFloat(
+        pickField(rowMap, ["hrv", "overnight_hrv", "hrv_ms"]),
+        1,
+        350,
+      ),
+      hrv_7d_baseline_ms: boundedFloat(
+        pickField(rowMap, ["hrv_7d_baseline", "weekly_hrv"]),
+        1,
+        350,
+      ),
+      hrv_status: normalizeHrvStatus(rowMap["hrv_status"]),
+      stress_avg: boundedInt(
+        pickField(rowMap, ["stress", "average_stress", "stress_avg"]),
+        0,
+        100,
+      ),
+      body_battery_wake: boundedInt(
+        pickField(rowMap, ["body_battery", "body_battery_wake"]),
+        0,
+        100,
+      ),
+      body_battery_high: boundedInt(rowMap["body_battery_high"], 0, 100),
+      body_battery_low: boundedInt(rowMap["body_battery_low"], 0, 100),
+      steps_count: boundedInt(pickField(rowMap, ["steps", "total_steps"]), 0, 200_000),
+      active_kilocalories: boundedInt(rowMap["active_calories"], 0, 30_000),
+      body_mass_kg: boundedFloat(pickField(rowMap, ["weight_kg", "weight"]), 20, 300),
+      vo2max_running: boundedFloat(pickField(rowMap, ["vo2_max", "vo2max"]), 10, 99, 1),
+    };
+
+    const hasDailyMetric = Object.entries(dailyPatch).some(
+      ([k, v]) => k !== "calendar_date" && v !== null && v !== undefined,
+    );
+    if (hasDailyMetric) {
+      const prev = dailyByDate.get(rawDate) ?? createEmptyDailyBiometricDto(rawDate);
+      dailyByDate.set(rawDate, mergeDailyBiometricDtos(prev, dailyPatch));
+    }
+
+    const deepSec = boundedInt(rowMap["deep_sleep_sec"], 0, 86_400) ?? 0;
+    const lightSec = boundedInt(rowMap["light_sleep_sec"], 0, 86_400) ?? 0;
+    const remSec = boundedInt(rowMap["rem_sleep_sec"], 0, 86_400) ?? 0;
+    const awakeSec = boundedInt(rowMap["awake_sec"], 0, 86_400) ?? 0;
+    const sleepHours = asNumber(rowMap["sleep_hours"]);
+    const explicitTotalSec = boundedInt(
+      rowMap["total_sleep_sec"] ?? (sleepHours !== null ? sleepHours * 3600 : null),
+      1,
+      86_400,
+    );
+    const totalSleepSec = explicitTotalSec ?? deepSec + lightSec + remSec;
+
+    if (totalSleepSec > 0) {
+      const explicitStartIso = parseGarminTimestampToIso(rowMap["sleep_start_at"]);
+      const wakeAnchorMs = new Date(`${rawDate}T07:00:00.000Z`).getTime();
+      const computedStartIso =
+        explicitStartIso ?? new Date(wakeAnchorMs - totalSleepSec * 1000).toISOString();
+      const endIso =
+        parseGarminTimestampToIso(rowMap["sleep_end_at"]) ??
+        new Date(
+          new Date(computedStartIso).getTime() + (totalSleepSec + awakeSec) * 1000,
+        ).toISOString();
+
+      const score = boundedInt(rowMap["sleep_score"], 0, 100);
+      const rowHash = `${payloadHash.slice(0, 52)}${String(rowIdx).padStart(12, "0")}`;
+
+      const sleepRecord = ParsedSleepRecordDtoSchema.parse({
+        calendar_date: rawDate,
+        sleep_start_at: computedStartIso,
+        sleep_end_at: endIso,
+        timezone_iana: timezoneIana,
+        total_sleep_sec: totalSleepSec,
+        deep_sleep_sec: deepSec,
+        light_sleep_sec: lightSec,
+        rem_sleep_sec: remSec,
+        awake_sec: awakeSec,
+        nap_total_sec: 0,
+        sleep_score: score,
+        sleep_quality_qualifier: normalizeSleepQualifier(rowMap["sleep_quality"], score),
+        avg_overnight_hr_bpm: null,
+        lowest_overnight_hr_bpm: null,
+        avg_overnight_hrv_ms: dailyPatch.hrv_overnight_avg_ms ?? null,
+        avg_respiration_brpm: null,
+        avg_spo2_pct: null,
+        restless_moments_count: null,
+        hypnogram_stages: [],
+        source_payload_hash: rowHash,
+      });
+
+      const prevSleep = sleepByDate.get(rawDate);
+      sleepByDate.set(
+        rawDate,
+        prevSleep ? mergeSleepRecordDtos(prevSleep, sleepRecord) : sleepRecord,
+      );
+    }
+  }
+
+  if (sleepByDate.size === 0 && dailyByDate.size === 0) {
+    return {
+      ok: false,
+      errorCode: "NO_WORKOUT_DATA_FOUND",
+      message: "CSV file contained no valid biometric or sleep rows.",
+    };
+  }
+
+  return {
+    ok: true,
+    sleepRecords: [...sleepByDate.values()].sort((a, b) =>
+      a.calendar_date.localeCompare(b.calendar_date),
+    ),
+    dailyBiometrics: [...dailyByDate.values()].sort((a, b) =>
+      a.calendar_date.localeCompare(b.calendar_date),
+    ),
+    warnings: [],
+  };
+}

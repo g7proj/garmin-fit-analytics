@@ -50,21 +50,34 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
-  const { data: existingRows, error: dbError } = await supabase
-    .from("workouts")
-    .select("source_file_hash")
-    .in("source_file_hash", parsed.data.hashes);
+  const [{ data: existingWorkoutRows, error: workoutErr }, { data: existingSleepRows, error: sleepErr }] =
+    await Promise.all([
+      supabase
+        .from("workouts")
+        .select("source_file_hash")
+        .in("source_file_hash", parsed.data.hashes),
+      supabase
+        .from("sleep_records")
+        .select("source_payload_hash")
+        .in("source_payload_hash", parsed.data.hashes),
+    ]);
 
-  if (dbError) {
+  if (workoutErr || sleepErr) {
     return NextResponse.json(
       { error: { code: "PREFLIGHT_QUERY_FAILED", message: "Unable to check existing file hashes." } },
       { status: 500 },
     );
   }
 
+  const existingWorkoutHashes = (existingWorkoutRows ?? []).map((r) => r.source_file_hash);
+  const existingSleepHashes = (existingSleepRows ?? []).map((r) => r.source_payload_hash);
+  const combined = Array.from(new Set([...existingWorkoutHashes, ...existingSleepHashes]));
+
   return NextResponse.json(
     {
-      existingHashes: (existingRows ?? []).map((r) => r.source_file_hash),
+      existingHashes: combined,
+      existingWorkoutHashes,
+      existingSleepHashes,
     },
     { status: 200 },
   );
