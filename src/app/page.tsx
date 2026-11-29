@@ -1,4 +1,13 @@
-import { Activity, Dumbbell, HeartPulse, MoonStar, ShieldCheck, UploadCloud } from "lucide-react";
+import {
+  Activity,
+  Dumbbell,
+  HeartPulse,
+  LogIn,
+  MoonStar,
+  ShieldCheck,
+  UploadCloud,
+} from "lucide-react";
+import Link from "next/link";
 
 const SUMMARY_CARDS = [
   {
@@ -34,8 +43,8 @@ const SUMMARY_CARDS = [
 export default function HomePage() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-4 pb-24 pt-6 sm:px-6 lg:px-8">
-      <header className="flex items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
-        <div>
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
+        <div className="min-w-0 flex-1">
           <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Self-Hosted · Multi-Tenant RLS</span>
@@ -48,14 +57,24 @@ export default function HomePage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          className="inline-flex min-h-11 min-w-11 items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
-        >
-          <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="hidden sm:inline">Import .FIT / Archive</span>
-          <span className="sm:hidden">Import</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/login"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+          >
+            <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Sign In</span>
+          </Link>
+
+          <button
+            type="button"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+          >
+            <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Import .FIT / Archive</span>
+            <span className="sm:hidden">Import</span>
+          </button>
+        </div>
       </header>
 
       <main className="mt-6 flex-1 space-y-6">

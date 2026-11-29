@@ -14,16 +14,23 @@ Production-grade, open-source, self-hosted multi-sport and biometric analytics p
 
 ```text
 src/
-  app/                 # Layer 4: Mobile-first PWA views, manifest, and route handlers
+  app/                 # Layer 4: Mobile-first PWA views, auth UI, and API routes
+  components/          # Responsive mobile-first UI components (>= 44x44px touch targets)
   domain/
+    auth/              # Invitation policy gate, Zod auth schemas, service_role guard
     ingestion/         # Layer 1: Stateless binary (.fit) & structured decoders
     analytics/         # Layer 2: Deterministic physiological & workload engines
     types/             # Shared strict Zod schemas & domain DTOs
   server/
-    config/            # Layer 3: Validated environment & RLS-scoped persistence config
+    config/            # Validated runtime environment config
+    db/                # Canonical PostgreSQL TypeScript types
+    supabase/          # Request-scoped RLS Supabase clients (HttpOnly/SameSite cookies)
+supabase/
+  migrations/          # Immutable forward-only SQL schema & RLS policies
 tests/
   unit/                # Vitest unit & edge-case fixture suites (>= 90% domain coverage)
-  e2e/                 # Playwright mobile & desktop browser tests
+  integration/         # Real PostgreSQL (PGlite) cross-tenant RLS isolation suite
+  e2e/                 # Playwright mobile (360px) & desktop browser tests
 ```
 
 ## Quick Start (Local Development)

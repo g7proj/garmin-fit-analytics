@@ -1,5 +1,21 @@
 import type { NextConfig } from "next";
 
+function resolveConnectSources(): string {
+  const sources = ["'self'"];
+  const rawSupabaseUrl = process.env["NEXT_PUBLIC_SUPABASE_URL"];
+  if (rawSupabaseUrl) {
+    try {
+      const origin = new URL(rawSupabaseUrl).origin;
+      if (!sources.includes(origin)) {
+        sources.push(origin);
+      }
+    } catch {
+      // Ignore malformed build-time URL; runtime Zod validator enforces valid URLs.
+    }
+  }
+  return `connect-src ${sources.join(" ")}`;
+}
+
 const securityHeaders = [
   {
     key: "X-Content-Type-Options",
@@ -25,7 +41,7 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob:",
       "font-src 'self'",
-      "connect-src 'self'",
+      resolveConnectSources(),
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",
