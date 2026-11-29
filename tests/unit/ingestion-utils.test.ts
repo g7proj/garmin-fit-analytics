@@ -6,6 +6,7 @@ import {
 } from "@/domain/ingestion/exercise-normalizer";
 import {
   computeHrZoneSecondsFromStream,
+  decodeGooglePolyline,
   downsampleEvenly,
   encodeGooglePolyline,
   haversineDistanceMeters,
@@ -24,6 +25,11 @@ describe("Google Polyline, Downsampling, Haversine & HR Zone Utilities", () => {
       [43.252, -126.453],
     ]);
     expect(encoded).toBe("_p~iF~ps|U_ulLnnqC_mqNvxq`@");
+    const decoded = decodeGooglePolyline(encoded ?? "");
+    expect(decoded).toHaveLength(3);
+    expect(decoded[0]?.[0]).toBeCloseTo(38.5, 4);
+    expect(decoded[0]?.[1]).toBeCloseTo(-120.2, 4);
+    expect(decodeGooglePolyline("")).toEqual([]);
   });
 
   it("returns null when fewer than 2 valid coordinates exist and downsamples large tracks", () => {

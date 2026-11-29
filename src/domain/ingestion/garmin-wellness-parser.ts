@@ -132,17 +132,6 @@ async function extractSleepDtoFromRecord(
 ): Promise<ParsedSleepRecordDto | null> {
   const dto = asRecord(rawObj["dailySleepDTO"]) ?? rawObj;
 
-  const startIso = parseGarminTimestampToIso(
-    pickField(dto, ["sleepStartTimestampGMT", "sleepStartAt"]),
-  );
-  const endIso = parseGarminTimestampToIso(
-    pickField(dto, ["sleepEndTimestampGMT", "sleepEndAt"]),
-  );
-
-  if (!startIso || !endIso || new Date(endIso).getTime() <= new Date(startIso).getTime()) {
-    return null;
-  }
-
   const deepSec = Math.max(0, boundedInt(dto["deepSleepSeconds"], 0, 86_400) ?? 0);
   const lightSec = Math.max(0, boundedInt(dto["lightSleepSeconds"], 0, 86_400) ?? 0);
   const remSec = Math.max(0, boundedInt(dto["remSleepSeconds"], 0, 86_400) ?? 0);
@@ -156,13 +145,37 @@ async function extractSleepDtoFromRecord(
 
   const rawCalendarDate =
     typeof dto["calendarDate"] === "string" ? dto["calendarDate"].trim() : "";
+  const validExplicitDate = CalendarDateSchema.safeParse(rawCalendarDate).success
+    ? rawCalendarDate
+    : null;
+
+  const parsedStartIso = parseGarminTimestampToIso(
+    pickField(dto, ["sleepStartTimestampGMT", "sleepStartTimestampLocal", "sleepStartAt"]),
+  );
+  const parsedEndIso = parseGarminTimestampToIso(
+    pickField(dto, ["sleepEndTimestampGMT", "sleepEndTimestampLocal", "sleepEndAt"]),
+  );
+
+  const fallbackWakeMs = validExplicitDate
+    ? new Date(`${validExplicitDate}T07:00:00.000Z`).getTime()
+    : null;
+  const endIso =
+    parsedEndIso ?? (fallbackWakeMs !== null ? new Date(fallbackWakeMs).toISOString() : null);
+  const startIso =
+    parsedStartIso ??
+    (endIso !== null
+      ? new Date(new Date(endIso).getTime() - (totalSleepSec + awakeSec) * 1000).toISOString()
+      : null);
+
+  if (!startIso || !endIso || new Date(endIso).getTime() <= new Date(startIso).getTime()) {
+    return null;
+  }
+
   const { localDate: computedWakeDate, resolvedTimezone } = resolveLocalCalendarDate(
     endIso,
     timezoneIana,
   );
-  const calendarDate = CalendarDateSchema.safeParse(rawCalendarDate).success
-    ? rawCalendarDate
-    : computedWakeDate;
+  const calendarDate = validExplicitDate ?? computedWakeDate;
 
   const sleepScoresObj = asRecord(dto["sleepScores"]);
   const overallScoreObj = asRecord(sleepScoresObj?.["overall"]);

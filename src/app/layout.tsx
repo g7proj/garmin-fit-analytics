@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { ServiceWorkerRegister } from "@/components/pwa/sw-register";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -30,6 +31,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-dvh bg-[#090d16] text-slate-100 selection:bg-emerald-500/30">
+        <ServiceWorkerRegister />
         {children}
       </body>
     </html>

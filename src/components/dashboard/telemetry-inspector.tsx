@@ -1,0 +1,998 @@
+"use client";
+
+import {
+  Activity,
+  AlertTriangle,
+  Check,
+  Dumbbell,
+  FileWarning,
+  HeartPulse,
+  LogIn,
+  MoonStar,
+  Pencil,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  UploadCloud,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { type ChangeEvent, type DragEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  BiometricTrendChart,
+  SleepStagesBar,
+} from "@/components/dashboard/biometrics-charts";
+import { buildSampleHybridWeek } from "@/components/dashboard/sample-hybrid-week";
+import type {
+  ParsedDailyBiometricDto,
+  ParsedSleepRecordDto,
+} from "@/domain/biometrics/biometric-dto";
+import {
+  applyStrengthSetEdit,
+  buildAlignedBiometricTrendSeries,
+  summarizeBiometricWindow,
+} from "@/domain/biometrics/trends";
+import { decodeGooglePolyline } from "@/domain/ingestion/polyline";
+import type { ParsedWorkoutDto } from "@/domain/ingestion/workout-dto";
+
+interface PreviewWorkout extends ParsedWorkoutDto {
+  readonly id?: string;
+  readonly entryName: string;
+  readonly trimp_banister: number | null;
+  readonly warnings: readonly string[];
+}
+
+interface PreviewError {
+  readonly entryName: string;
+  readonly errorCode: string;
+  readonly message: string;
+}
+
+interface PreviewPayload {
+  readonly workouts: PreviewWorkout[];
+  readonly sleepRecords: ParsedSleepRecordDto[];
+  readonly dailyBiometrics: ParsedDailyBiometricDto[];
+  readonly errors: PreviewError[];
+}
+
+type TabKey = "today" | "workouts" | "lifting" | "sleep";
+
+function formatDuration(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.round(sec % 60);
+  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
+  if (m > 0) return `${m}m ${String(s).padStart(2, "0")}s`;
+  return `${s}s`;
+}
+
+function formatPacePerKm(speedMps: number | null): string {
+  if (!speedMps || speedMps <= 0) return "—";
+  const secPerKm = 1000 / speedMps;
+  const min = Math.floor(secPerKm / 60);
+  const sec = Math.round(secPerKm % 60);
+  return `${min}:${String(sec).padStart(2, "0")} /km`;
+}
+
+function PolylineSvgPreview({ encoded }: { readonly encoded: string }) {
+  const pathData = useMemo(() => {
+    const coords = decodeGooglePolyline(encoded);
+    if (coords.length < 2) return null;
+
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+
+    for (const [lat, lng] of coords) {
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+    }
+
+    const latSpan = Math.max(0.0001, maxLat - minLat);
+    const lngSpan = Math.max(0.0001, maxLng - minLng);
+    const pad = 10;
+    const width = 220;
+    const height = 100;
+
+    const points = coords.map(([lat, lng]) => {
+      const x = pad + ((lng - minLng) / lngSpan) * (width - pad * 2);
+      const y = height - pad - ((lat - minLat) / latSpan) * (height - pad * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    });
+
+    return `M ${points.join(" L ")}`;
+  }, [encoded]);
+
+  if (!pathData) return null;
+
+  return (
+    <svg
+      viewBox="0 0 220 100"
+      className="h-24 w-full rounded-xl border border-slate-800 bg-slate-950/80"
+      role="img"
+      aria-label="Workout GPS route polyline"
+    >
+      <path
+        d={pathData}
+        fill="none"
+        stroke="#10b981"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function TelemetryInspector() {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [activeTab, setActiveTab] = useState<TabKey>("today");
+  const [trendWindow, setTrendWindow] = useState<7 | 30>(7);
+  const [selectedWorkoutIdx, setSelectedWorkoutIdx] = useState(0);
+  const [isAuthenticatedDb, setIsAuthenticatedDb] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [editingSetKey, setEditingSetKey] = useState<string | null>(null);
+  const [editSlug, setEditSlug] = useState("");
+  const [editReps, setEditReps] = useState("");
+  const [editWeight, setEditWeight] = useState("");
+  const [data, setData] = useState<PreviewPayload>({
+    workouts: [],
+    sleepRecords: [],
+    dailyBiometrics: [],
+    errors: [],
+  });
+
+  useEffect(() => {
+    let active = true;
+    async function loadAuthenticatedDashboard() {
+      try {
+        const res = await fetch("/api/v1/dashboard");
+        if (!res.ok || !active) return;
+        const json: unknown = await res.json();
+        if (
+          typeof json === "object" &&
+          json !== null &&
+          "authenticated" in json &&
+          json.authenticated === true
+        ) {
+          const dbPayload = json as unknown as PreviewPayload;
+          if (!active) return;
+          setIsAuthenticatedDb(true);
+          setData({
+            workouts: dbPayload.workouts ?? [],
+            sleepRecords: dbPayload.sleepRecords ?? [],
+            dailyBiometrics: dbPayload.dailyBiometrics ?? [],
+            errors: [],
+          });
+        }
+      } catch {
+        // Local preview mode remains available if dashboard API is unreachable.
+      }
+    }
+    void loadAuthenticatedDashboard();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const hasAnyData =
+    data.workouts.length > 0 ||
+    data.sleepRecords.length > 0 ||
+    data.dailyBiometrics.length > 0;
+
+  async function handleFilesSelected(selectedFiles: File[]) {
+    if (selectedFiles.length === 0) return;
+    setIsUploading(true);
+    setUploadError(null);
+
+    try {
+      const formData = new FormData();
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      formData.append("timezone", tz);
+      for (const file of selectedFiles) {
+        formData.append("files", file);
+      }
+
+      const response = await fetch("/api/v1/ingest/preview", {
+        method: "POST",
+        body: formData,
+      });
+
+      const json: unknown = await response.json();
+      if (!response.ok) {
+        const msg =
+          typeof json === "object" &&
+          json !== null &&
+          "error" in json &&
+          typeof json.error === "object" &&
+          json.error !== null &&
+          "message" in json.error &&
+          typeof json.error.message === "string"
+            ? json.error.message
+            : "Failed to decode uploaded Garmin files.";
+        setUploadError(msg);
+        return;
+      }
+
+      const payload = json as PreviewPayload;
+      setData(payload);
+      setSelectedWorkoutIdx(0);
+      setEditingSetKey(null);
+      if (payload.workouts.length > 0) {
+        const hasSets = payload.workouts.some((w) => w.strength_sets.length > 0);
+        setActiveTab(hasSets && payload.sleepRecords.length === 0 ? "lifting" : "today");
+      } else if (payload.sleepRecords.length > 0 || payload.dailyBiometrics.length > 0) {
+        setActiveTab("sleep");
+      }
+    } catch {
+      setUploadError("Network error while uploading files to local preview parser.");
+    } finally {
+      setIsUploading(false);
+    }
+  }
+
+  function onFileInputChange(event: ChangeEvent<HTMLInputElement>) {
+    const picked = event.target.files ? Array.from(event.target.files) : [];
+    event.target.value = "";
+    void handleFilesSelected(picked);
+  }
+
+  function onDropZoneDragOver(event: DragEvent<HTMLElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    setIsDragging(true);
+  }
+
+  function onDropZoneDragLeave(event: DragEvent<HTMLElement>) {
+    event.preventDefault();
+    setIsDragging(false);
+  }
+
+  function onDropZoneDrop(event: DragEvent<HTMLElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    setIsDragging(false);
+    const dropped = event.dataTransfer.files ? Array.from(event.dataTransfer.files) : [];
+    void handleFilesSelected(dropped);
+  }
+
+  function startSetEdit(workoutHash: string, setOrder: number, slug: string, reps: number, weight: number) {
+    setEditingSetKey(`${workoutHash}:${setOrder}`);
+    setEditSlug(slug);
+    setEditReps(String(reps));
+    setEditWeight(String(weight));
+  }
+
+  async function saveSetEdit(workout: PreviewWorkout, setOrder: number) {
+    const repsNum = Number(editReps);
+    const weightNum = Number(editWeight);
+    if (!Number.isFinite(repsNum) || !Number.isFinite(weightNum)) {
+      setEditingSetKey(null);
+      return;
+    }
+
+    const updatedWorkout = applyStrengthSetEdit(workout, {
+      set_order: setOrder,
+      exercise_slug: editSlug,
+      repetitions: repsNum,
+      weight_kg: weightNum,
+    });
+
+    setData((prev) => ({
+      ...prev,
+      workouts: prev.workouts.map((w) =>
+        w.source_file_hash === workout.source_file_hash ? updatedWorkout : w,
+      ),
+    }));
+    setEditingSetKey(null);
+
+    if (isAuthenticatedDb && workout.id) {
+      await fetch(`/api/v1/workouts/${workout.id}/sets`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          set_order: setOrder,
+          exercise_slug: editSlug,
+          repetitions: Math.round(repsNum),
+          weight_kg: weightNum,
+        }),
+      }).catch(() => {
+        // Local optimistic update remains visible if offline.
+      });
+    }
+  }
+
+  const latestSleep = data.sleepRecords[0] ?? null;
+  const latestBio = data.dailyBiometrics[0] ?? null;
+  const latestWorkout = data.workouts[0] ?? null;
+  const liftingWorkouts = data.workouts.filter((w) => w.strength_sets.length > 0);
+  const selectedWorkout = data.workouts[selectedWorkoutIdx] ?? latestWorkout;
+
+  const windowSummary = useMemo(
+    () => summarizeBiometricWindow(data.sleepRecords, data.dailyBiometrics, trendWindow),
+    [data.sleepRecords, data.dailyBiometrics, trendWindow],
+  );
+  const trendSeries = useMemo(
+    () => buildAlignedBiometricTrendSeries(data.sleepRecords, data.dailyBiometrics, trendWindow),
+    [data.sleepRecords, data.dailyBiometrics, trendWindow],
+  );
+
+  return (
+    <div
+      onDragOver={onDropZoneDragOver}
+      onDrop={onDropZoneDrop}
+      className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-4 pb-24 pt-6 sm:px-6 lg:px-8"
+    >
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
+        <div className="min-w-0 flex-1">
+          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              {isAuthenticatedDb
+                ? "Authenticated · PostgreSQL RLS"
+                : "Self-Hosted · Local Preview & RLS Ready"}
+            </span>
+          </div>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">
+            Garmin FIT Analytics
+          </h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Hybrid endurance, Olympic weightlifting, and daily systemic recovery telemetry.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/login"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+          >
+            <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Sign In</span>
+          </Link>
+
+          <label
+            htmlFor="garmin-file-upload"
+            className={`relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 ${
+              isUploading ? "pointer-events-none opacity-60" : ""
+            }`}
+          >
+            <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{isUploading ? "Decoding..." : "Import Garmin Files"}</span>
+            <input
+              id="garmin-file-upload"
+              ref={fileInputRef}
+              type="file"
+              multiple
+              disabled={isUploading}
+              accept=".fit,.tcx,.gpx,.json,.csv,.zip"
+              onChange={onFileInputChange}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              aria-label="Upload Garmin export files"
+            />
+          </label>
+
+          {hasAnyData && (
+            <button
+              type="button"
+              onClick={() => {
+                setData({ workouts: [], sleepRecords: [], dailyBiometrics: [], errors: [] });
+                setEditingSetKey(null);
+              }}
+              aria-label="Clear preview data"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-700 bg-slate-900 p-2.5 text-slate-400 hover:text-rose-300"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div
+        role="tablist"
+        aria-label="Dashboard sections"
+        className="mt-4 hidden grid-cols-4 gap-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-1.5 sm:grid"
+      >
+        {(
+          [
+            { key: "today", label: "Today Snapshot", icon: HeartPulse },
+            { key: "workouts", label: `Workouts (${data.workouts.length})`, icon: Activity },
+            { key: "lifting", label: `Lifting (${liftingWorkouts.length})`, icon: Dumbbell },
+            {
+              key: "sleep",
+              label: `Sleep & HRV (${data.sleepRecords.length})`,
+              icon: MoonStar,
+            },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === item.key}
+              onClick={() => setActiveTab(item.key)}
+              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm font-medium transition ${
+                activeTab === item.key
+                  ? "bg-slate-800 text-emerald-300"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <Icon className="h-4 w-4" aria-hidden="true" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <main className="mt-5 flex-1 space-y-5">
+        {uploadError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{uploadError}</span>
+          </div>
+        )}
+
+        {data.errors.length > 0 && (
+          <section className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-amber-200">
+              <FileWarning className="h-4 w-4" aria-hidden="true" />
+              <span>Rejected / Unrecognized Entries ({data.errors.length})</span>
+            </h2>
+            <ul className="mt-2 space-y-1 text-xs text-amber-100/90">
+              {data.errors.map((err, idx) => (
+                <li key={`${err.entryName}-${idx}`}>
+                  <strong>{err.entryName}</strong> [{err.errorCode}]: {err.message}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {!hasAnyData && (
+          <section
+            onDragOver={onDropZoneDragOver}
+            onDragLeave={onDropZoneDragLeave}
+            onDrop={onDropZoneDrop}
+            className={`rounded-2xl border border-dashed p-6 text-center transition ${
+              isDragging
+                ? "border-emerald-400 bg-emerald-500/10"
+                : "border-slate-700 bg-slate-900/40"
+            }`}
+          >
+            <UploadCloud className="mx-auto h-10 w-10 text-emerald-400" aria-hidden="true" />
+            <h2 className="mt-3 text-base font-semibold text-slate-100">
+              Ready to Inspect Your Garmin Data
+            </h2>
+            <p className="mx-auto mt-1 max-w-lg text-sm text-slate-400">
+              Click <strong>Import Garmin Files</strong> above or drag &amp; drop{" "}
+              <code>.fit</code>, <code>.tcx</code>, <code>.gpx</code>, <code>.json</code>,{" "}
+              <code>.csv</code>, or <code>.zip</code> exports. Nothing leaves your instance.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                const sample = buildSampleHybridWeek();
+                setData({ ...sample, errors: [] });
+                setSelectedWorkoutIdx(0);
+              }}
+              className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300"
+            >
+              <Sparkles className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+              <span>Load Sample Hybrid Week</span>
+            </button>
+          </section>
+        )}
+
+        {activeTab === "today" && hasAnyData && (
+          <section className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <article className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-slate-300">Sleep &amp; Stages</span>
+                  <MoonStar className="h-5 w-5 text-sky-400" aria-hidden="true" />
+                </div>
+                <p className="text-2xl font-bold text-slate-50">
+                  {latestSleep ? formatDuration(latestSleep.total_sleep_sec) : "—"}
+                </p>
+                <p className="text-xs text-slate-400">
+                  {latestSleep
+                    ? `${latestSleep.calendar_date} · Score ${latestSleep.sleep_score ?? "—"} (${latestSleep.sleep_quality_qualifier ?? "—"})`
+                    : "Upload sleepData.json or monitor .fit"}
+                </p>
+                {latestSleep && <SleepStagesBar sleep={latestSleep} />}
+              </article>
+
+              <article className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-slate-300">HRV &amp; Resting HR</span>
+                  <HeartPulse className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+                </div>
+                <p className="mt-2 text-2xl font-bold text-slate-50">
+                  {latestBio?.hrv_overnight_avg_ms
+                    ? `${latestBio.hrv_overnight_avg_ms} ms`
+                    : latestBio?.resting_hr_bpm
+                      ? `${latestBio.resting_hr_bpm} bpm`
+                      : "—"}
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  {latestBio
+                    ? `${latestBio.calendar_date} · RHR ${latestBio.resting_hr_bpm ?? "—"} bpm · Status ${latestBio.hrv_status ?? "—"} · BB Wake ${latestBio.body_battery_wake ?? "—"}`
+                    : "Upload UDSFile.json, hrvStatus.json, or .fit"}
+                </p>
+                {windowSummary.avgHrv_ms !== null && (
+                  <p className="mt-3 text-xs text-emerald-300/90">
+                    {trendWindow}d Avg HRV: {windowSummary.avgHrv_ms} ms · Avg RHR:{" "}
+                    {windowSummary.avgRestingHr_bpm ?? "—"} bpm
+                  </p>
+                )}
+              </article>
+
+              <article className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-slate-300">Latest Workout</span>
+                  <Activity className="h-5 w-5 text-amber-400" aria-hidden="true" />
+                </div>
+                <p className="mt-2 text-2xl font-bold text-slate-50">
+                  {latestWorkout
+                    ? latestWorkout.distance_m > 0
+                      ? `${(latestWorkout.distance_m / 1000).toFixed(2)} km`
+                      : formatDuration(latestWorkout.moving_duration_sec)
+                    : "—"}
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  {latestWorkout
+                    ? `${latestWorkout.sport_category} · ${latestWorkout.local_date} · Avg HR ${latestWorkout.avg_hr_bpm ?? "—"} bpm · TRIMP ${latestWorkout.trimp_banister ?? "—"}`
+                    : "Upload a .fit, .tcx, or .gpx workout"}
+                </p>
+              </article>
+
+              <article className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-slate-300">Strength Volume Load</span>
+                  <Dumbbell className="h-5 w-5 text-violet-400" aria-hidden="true" />
+                </div>
+                <p className="mt-2 text-2xl font-bold text-slate-50">
+                  {liftingWorkouts[0]
+                    ? `${liftingWorkouts[0].total_volume_load_kg.toLocaleString()} kg`
+                    : "—"}
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  {liftingWorkouts[0]
+                    ? `${liftingWorkouts[0].total_sets} sets · ${liftingWorkouts[0].total_reps} reps`
+                    : "No strength/lifting sets in uploaded files"}
+                </p>
+              </article>
+            </div>
+          </section>
+        )}
+
+        {activeTab === "workouts" && (
+          <section className="space-y-4">
+            {data.workouts.length === 0 ? (
+              <p className="text-sm text-slate-400">No workouts decoded yet.</p>
+            ) : (
+              <>
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {data.workouts.map((w, idx) => (
+                    <button
+                      key={w.source_file_hash}
+                      type="button"
+                      onClick={() => setSelectedWorkoutIdx(idx)}
+                      className={`min-h-11 shrink-0 rounded-xl border px-3.5 py-2 text-left text-xs transition ${
+                        selectedWorkout?.source_file_hash === w.source_file_hash
+                          ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-200"
+                          : "border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
+                      }`}
+                    >
+                      <div className="font-semibold capitalize">
+                        {w.sport_category.replace("_", " ")}
+                      </div>
+                      <div className="text-slate-400">
+                        {w.local_date} · {w.entryName}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                {selectedWorkout && (
+                  <article className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h2 className="text-lg font-semibold capitalize text-slate-50">
+                          {selectedWorkout.title ??
+                            selectedWorkout.sport_category.replace("_", " ")}
+                        </h2>
+                        <p className="text-xs text-slate-400">
+                          {selectedWorkout.started_at} ({selectedWorkout.timezone_iana}) ·{" "}
+                          {selectedWorkout.source_format.toUpperCase()}
+                        </p>
+                      </div>
+                      <span className="rounded-lg bg-slate-800 px-2.5 py-1 font-mono text-xs text-slate-300">
+                        TRIMP {selectedWorkout.trimp_banister ?? "—"}
+                      </span>
+                    </div>
+
+                    {selectedWorkout.warnings.length > 0 && (
+                      <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                        Warnings: {selectedWorkout.warnings.join(", ")}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <div className="rounded-xl bg-slate-950/70 p-3">
+                        <div className="text-xs text-slate-400">Duration</div>
+                        <div className="mt-1 font-semibold text-slate-100">
+                          {formatDuration(selectedWorkout.moving_duration_sec)}
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-slate-950/70 p-3">
+                        <div className="text-xs text-slate-400">Distance</div>
+                        <div className="mt-1 font-semibold text-slate-100">
+                          {(selectedWorkout.distance_m / 1000).toFixed(2)} km
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-slate-950/70 p-3">
+                        <div className="text-xs text-slate-400">Avg Pace</div>
+                        <div className="mt-1 font-semibold text-slate-100">
+                          {formatPacePerKm(selectedWorkout.avg_speed_mps)}
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-slate-950/70 p-3">
+                        <div className="text-xs text-slate-400">Avg / Max HR</div>
+                        <div className="mt-1 font-semibold text-slate-100">
+                          {selectedWorkout.avg_hr_bpm ?? "—"} /{" "}
+                          {selectedWorkout.max_hr_bpm ?? "—"} bpm
+                        </div>
+                      </div>
+                    </div>
+
+                    {selectedWorkout.route_polyline && (
+                      <PolylineSvgPreview encoded={selectedWorkout.route_polyline} />
+                    )}
+
+                    <div className="grid grid-cols-5 gap-1.5 text-center text-xs">
+                      {(["z1", "z2", "z3", "z4", "z5"] as const).map((zone) => (
+                        <div
+                          key={zone}
+                          className="rounded-lg border border-slate-800 bg-slate-950/70 py-2"
+                        >
+                          <div className="uppercase text-slate-500">{zone}</div>
+                          <div className="mt-0.5 font-medium text-slate-200">
+                            {formatDuration(selectedWorkout.hr_zone_seconds[zone])}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {selectedWorkout.laps.length > 0 && (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="border-b border-slate-800 text-slate-400">
+                            <tr>
+                              <th className="py-2 pr-3">Lap</th>
+                              <th className="py-2 pr-3">Dist</th>
+                              <th className="py-2 pr-3">Time</th>
+                              <th className="py-2 pr-3">Pace</th>
+                              <th className="py-2">Avg HR</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-800/60 text-slate-200">
+                            {selectedWorkout.laps.map((lap) => (
+                              <tr key={lap.lap_index}>
+                                <td className="py-2 pr-3">
+                                  #{lap.lap_index + 1} ({lap.intensity_type})
+                                </td>
+                                <td className="py-2 pr-3">{lap.distance_m.toFixed(0)} m</td>
+                                <td className="py-2 pr-3">{formatDuration(lap.duration_sec)}</td>
+                                <td className="py-2 pr-3">
+                                  {formatPacePerKm(lap.avg_speed_mps)}
+                                </td>
+                                <td className="py-2">{lap.avg_hr_bpm ?? "—"}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </article>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
+        {activeTab === "lifting" && (
+          <section className="space-y-4">
+            {liftingWorkouts.length === 0 ? (
+              <p className="text-sm text-slate-400">
+                No strength or Olympic weightlifting `set` messages found in uploaded files.
+              </p>
+            ) : (
+              liftingWorkouts.map((w) => (
+                <article
+                  key={w.source_file_hash}
+                  className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 className="text-base font-semibold capitalize text-slate-100">
+                      {w.title ?? w.sport_category.replace("_", " ")} · {w.local_date}
+                    </h2>
+                    <span className="text-sm font-semibold text-violet-300">
+                      Volume Load: {w.total_volume_load_kg.toLocaleString()} kg ({w.total_reps} reps)
+                    </span>
+                  </div>
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-slate-800 text-slate-400">
+                        <tr>
+                          <th className="py-2 pr-2">#</th>
+                          <th className="py-2 pr-2">Exercise</th>
+                          <th className="py-2 pr-2">Reps</th>
+                          <th className="py-2 pr-2">Load</th>
+                          <th className="py-2 pr-2">e1RM</th>
+                          <th className="py-2 pr-2">Rest</th>
+                          <th className="py-2 text-right">Edit</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/60 text-slate-200">
+                        {w.strength_sets.map((s) => {
+                          const rowKey = `${w.source_file_hash}:${s.set_order}`;
+                          const isEditing = editingSetKey === rowKey;
+                          return (
+                            <tr key={s.set_order}>
+                              <td className="py-2 pr-2">{s.set_order}</td>
+                              <td className="py-2 pr-2 font-mono text-emerald-300">
+                                {isEditing ? (
+                                  <input
+                                    type="text"
+                                    value={editSlug}
+                                    onChange={(e) => setEditSlug(e.target.value)}
+                                    aria-label="Edit exercise slug"
+                                    className="min-h-10 w-36 rounded-lg border border-slate-600 bg-slate-950 px-2 text-xs text-slate-100"
+                                  />
+                                ) : (
+                                  s.exercise_slug
+                                )}
+                              </td>
+                              <td className="py-2 pr-2">
+                                {isEditing ? (
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={1000}
+                                    value={editReps}
+                                    onChange={(e) => setEditReps(e.target.value)}
+                                    aria-label="Edit repetitions"
+                                    className="min-h-10 w-16 rounded-lg border border-slate-600 bg-slate-950 px-2 text-xs text-slate-100"
+                                  />
+                                ) : (
+                                  s.repetitions
+                                )}
+                              </td>
+                              <td className="py-2 pr-2">
+                                {isEditing ? (
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={1500}
+                                    step={0.5}
+                                    value={editWeight}
+                                    onChange={(e) => setEditWeight(e.target.value)}
+                                    aria-label="Edit weight kg"
+                                    className="min-h-10 w-20 rounded-lg border border-slate-600 bg-slate-950 px-2 text-xs text-slate-100"
+                                  />
+                                ) : (
+                                  `${s.weight_kg} kg`
+                                )}
+                              </td>
+                              <td className="py-2 pr-2">
+                                {s.estimated_1rm_kg ? `${s.estimated_1rm_kg} kg` : "—"}
+                              </td>
+                              <td className="py-2 pr-2">
+                                {s.rest_duration_sec ? `${s.rest_duration_sec}s` : "—"}
+                              </td>
+                              <td className="py-2 text-right">
+                                {isEditing ? (
+                                  <div className="inline-flex gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => void saveSetEdit(w, s.set_order)}
+                                      aria-label="Save set edit"
+                                      className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30"
+                                    >
+                                      <Check className="h-4 w-4" aria-hidden="true" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingSetKey(null)}
+                                      aria-label="Cancel set edit"
+                                      className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg bg-slate-800 text-slate-400 hover:text-slate-200"
+                                    >
+                                      <X className="h-4 w-4" aria-hidden="true" />
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      startSetEdit(
+                                        w.source_file_hash,
+                                        s.set_order,
+                                        s.exercise_slug,
+                                        s.repetitions,
+                                        s.weight_kg,
+                                      )
+                                    }
+                                    aria-label={`Edit set ${s.set_order}`}
+                                    className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-emerald-300"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </article>
+              ))
+            )}
+          </section>
+        )}
+
+        {activeTab === "sleep" && (
+          <section className="space-y-4">
+            {data.sleepRecords.length === 0 && data.dailyBiometrics.length === 0 ? (
+              <p className="text-sm text-slate-400">
+                No sleep or daily biometric records decoded yet.
+              </p>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+                    Biometric Trends ({trendWindow}d Window)
+                  </h2>
+                  <div className="inline-flex rounded-xl border border-slate-800 bg-slate-900 p-1">
+                    {([7, 30] as const).map((days) => (
+                      <button
+                        key={days}
+                        type="button"
+                        onClick={() => setTrendWindow(days)}
+                        className={`min-h-10 rounded-lg px-3 text-xs font-semibold transition ${
+                          trendWindow === days
+                            ? "bg-slate-800 text-emerald-300"
+                            : "text-slate-400 hover:text-slate-200"
+                        }`}
+                      >
+                        {days}d
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <BiometricTrendChart
+                    title="Overnight HRV (rMSSD)"
+                    unit="ms"
+                    points={trendSeries}
+                    accessor={(p) => p.hrv_ms}
+                    strokeColor="#10b981"
+                  />
+                  <BiometricTrendChart
+                    title="Resting Heart Rate"
+                    unit="bpm"
+                    points={trendSeries}
+                    accessor={(p) => p.restingHr_bpm}
+                    strokeColor="#f59e0b"
+                  />
+                  <BiometricTrendChart
+                    title="Sleep Duration"
+                    unit="h"
+                    points={trendSeries}
+                    accessor={(p) => p.sleepHours}
+                    strokeColor="#38bdf8"
+                  />
+                  <BiometricTrendChart
+                    title="Body Battery at Wake"
+                    unit="%"
+                    points={trendSeries}
+                    accessor={(p) => p.bodyBatteryWake}
+                    strokeColor="#a78bfa"
+                  />
+                </div>
+
+                {data.sleepRecords.map((sleep) => (
+                  <article
+                    key={sleep.calendar_date}
+                    className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4"
+                  >
+                    <div className="flex items-baseline justify-between">
+                      <h3 className="text-base font-semibold text-slate-100">
+                        Sleep · {sleep.calendar_date}
+                      </h3>
+                      <span className="text-sm font-semibold text-sky-300">
+                        Score {sleep.sleep_score ?? "—"} ({sleep.sleep_quality_qualifier ?? "—"})
+                      </span>
+                    </div>
+                    <SleepStagesBar sleep={sleep} />
+                    <p className="text-xs text-slate-400">
+                      Total {formatDuration(sleep.total_sleep_sec)}
+                      {sleep.nap_total_sec > 0
+                        ? ` · Naps ${formatDuration(sleep.nap_total_sec)}`
+                        : ""}
+                    </p>
+                  </article>
+                ))}
+
+                {data.dailyBiometrics.map((bio) => (
+                  <article
+                    key={bio.calendar_date}
+                    className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4"
+                  >
+                    <h3 className="text-sm font-semibold text-slate-100">
+                      Daily Biometrics · {bio.calendar_date}
+                    </h3>
+                    <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-slate-300 sm:grid-cols-4">
+                      <div>RHR: {bio.resting_hr_bpm ?? "—"} bpm</div>
+                      <div>HRV: {bio.hrv_overnight_avg_ms ?? "—"} ms</div>
+                      <div>Stress Avg: {bio.stress_avg ?? "—"}</div>
+                      <div>Body Battery Wake: {bio.body_battery_wake ?? "—"}</div>
+                      <div>Steps: {bio.steps_count?.toLocaleString() ?? "—"}</div>
+                      <div>Mass: {bio.body_mass_kg ?? "—"} kg</div>
+                      <div>VO2Max: {bio.vo2max_running ?? "—"}</div>
+                      <div>HRV Status: {bio.hrv_status ?? "—"}</div>
+                    </div>
+                  </article>
+                ))}
+              </>
+            )}
+          </section>
+        )}
+      </main>
+
+      <nav
+        aria-label="Primary mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-800 bg-slate-950/95 px-2 py-1.5 backdrop-blur sm:hidden"
+      >
+        <div className="mx-auto grid max-w-md grid-cols-4 gap-1">
+          {(
+            [
+              { key: "today", label: "Today", icon: HeartPulse },
+              { key: "workouts", label: "Workouts", icon: Activity },
+              { key: "lifting", label: "Lifting", icon: Dumbbell },
+              { key: "sleep", label: "Sleep", icon: MoonStar },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setActiveTab(item.key)}
+                className={`flex min-h-11 flex-col items-center justify-center rounded-xl text-xs font-medium ${
+                  activeTab === item.key
+                    ? "text-emerald-400"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                <Icon className="h-5 w-5" aria-hidden="true" />
+                <span className="mt-0.5">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

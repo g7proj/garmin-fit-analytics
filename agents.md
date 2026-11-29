@@ -151,3 +151,13 @@ Before reporting a task complete, the agent **must** run and pass all automated 
 4. **Documentation Sync:** Update `README.md`, API schema docs, or architectural specifications in professional English whenever behavior, environment variables, or schemas change.
 
 > **Hard Stop Rule:** An agent must **never** disable a failing security test, weaken an RLS policy to `USING (true)`, cast types to `any` to silence compiler errors, or bypass binary upload validation to make a feature "work quickly." Fix the root cause or escalate clearly to the human engineer.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
