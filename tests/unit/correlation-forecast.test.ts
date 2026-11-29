@@ -128,6 +128,8 @@ describe("Aerobic Efficiency Factor & Pearson Correlation", () => {
       bios.push({
         ...createEmptyDailyBiometricDto(d),
         hrv_overnight_avg_ms: hrv,
+        resting_hr_bpm: 62 - i,
+        body_battery_wake: 60 + i * 2,
       });
     }
 
@@ -161,6 +163,8 @@ describe("Aerobic Efficiency Factor & Pearson Correlation", () => {
     expect(fullSummary.sampleCount).toBe(16);
     expect(fullSummary.pearsonHrvVsEf).not.toBeNull();
     expect(fullSummary.pearsonSleepVsEf).not.toBeNull();
+    expect(fullSummary.pearsonRhrVsEf).not.toBeNull();
+    expect(fullSummary.pearsonBodyBatteryVsEf).not.toBeNull();
     expect(fullSummary.pearsonHrvVsE1rm).not.toBeNull();
 
     // 15 days (odd count -> exercises odd median branch) + sleep-only HRV fallback + multi-set same day
@@ -189,6 +193,28 @@ describe("Aerobic Efficiency Factor & Pearson Correlation", () => {
     const oddSummary = buildRecoveryCorrelationSummary(oddRuns, sleeps.slice(0, 15), []);
     expect(oddSummary.hasSufficientSamples).toBe(true);
     expect(oddSummary.sampleCount).toBe(15);
+
+    // Forerunner 45 fallback: no HRV or sleepScore, only Body Battery at wake + Resting HR
+    const bbOnlyBios = bios.slice(0, 14).map((b) => ({
+      ...b,
+      hrv_overnight_avg_ms: null,
+    }));
+    const bbSummary = buildRecoveryCorrelationSummary(runs.slice(0, 21), [], bbOnlyBios);
+    expect(bbSummary.hasSufficientSamples).toBe(true);
+    expect(bbSummary.pearsonHrvVsEf).toBeNull();
+    expect(bbSummary.pearsonSleepVsEf).toBeNull();
+    expect(bbSummary.pearsonBodyBatteryVsEf).not.toBeNull();
+    expect(bbSummary.pearsonRhrVsEf).not.toBeNull();
+
+    // Resting HR-only quadrant fallback (no HRV, no sleepScore, no Body Battery)
+    const rhrOnlyBios = bbOnlyBios.map((b) => ({
+      ...b,
+      body_battery_wake: null,
+    }));
+    const rhrSummary = buildRecoveryCorrelationSummary(runs.slice(0, 21), [], rhrOnlyBios);
+    expect(rhrSummary.hasSufficientSamples).toBe(true);
+    expect(rhrSummary.pearsonBodyBatteryVsEf).toBeNull();
+    expect(rhrSummary.pearsonRhrVsEf).not.toBeNull();
   });
 });
 

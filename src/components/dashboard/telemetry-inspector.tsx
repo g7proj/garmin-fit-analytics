@@ -74,12 +74,16 @@ function formatDuration(sec: number): string {
   return `${s}s`;
 }
 
-function formatPacePerKm(speedMps: number | null): string {
-  if (!speedMps || speedMps <= 0) return "—";
-  const secPerKm = 1000 / speedMps;
+function formatPaceFromSeconds(secPerKm: number | null): string {
+  if (!secPerKm || secPerKm <= 0) return "—";
   const min = Math.floor(secPerKm / 60);
   const sec = Math.round(secPerKm % 60);
   return `${min}:${String(sec).padStart(2, "0")} /km`;
+}
+
+function formatPacePerKm(speedMps: number | null): string {
+  if (!speedMps || speedMps <= 0) return "—";
+  return formatPaceFromSeconds(1000 / speedMps);
 }
 
 function PolylineSvgPreview({ encoded }: { readonly encoded: string }) {
@@ -655,15 +659,36 @@ export function TelemetryInspector() {
                 </div>
                 {recoveryCorrelations.hasSufficientSamples ? (
                   <div className="mt-2 space-y-1 text-xs text-slate-300">
-                    <div>
-                      HRV vs. Running EF: <strong>r = {recoveryCorrelations.pearsonHrvVsEf ?? "—"}</strong>
-                    </div>
-                    <div>
-                      Sleep vs. Running EF: <strong>r = {recoveryCorrelations.pearsonSleepVsEf ?? "—"}</strong>
-                    </div>
-                    <div>
-                      HRV vs. Peak e1RM: <strong>r = {recoveryCorrelations.pearsonHrvVsE1rm ?? "—"}</strong>
-                    </div>
+                    {recoveryCorrelations.pearsonHrvVsEf !== null && (
+                      <div>
+                        HRV vs. Running EF:{" "}
+                        <strong>r = {recoveryCorrelations.pearsonHrvVsEf}</strong>
+                      </div>
+                    )}
+                    {recoveryCorrelations.pearsonSleepVsEf !== null && (
+                      <div>
+                        Sleep Score vs. EF:{" "}
+                        <strong>r = {recoveryCorrelations.pearsonSleepVsEf}</strong>
+                      </div>
+                    )}
+                    {recoveryCorrelations.pearsonRhrVsEf !== null && (
+                      <div>
+                        Resting HR vs. EF:{" "}
+                        <strong>r = {recoveryCorrelations.pearsonRhrVsEf}</strong>
+                      </div>
+                    )}
+                    {recoveryCorrelations.pearsonBodyBatteryVsEf !== null && (
+                      <div>
+                        Body Battery vs. EF:{" "}
+                        <strong>r = {recoveryCorrelations.pearsonBodyBatteryVsEf}</strong>
+                      </div>
+                    )}
+                    {recoveryCorrelations.pearsonHrvVsE1rm !== null && (
+                      <div>
+                        HRV vs. Peak e1RM:{" "}
+                        <strong>r = {recoveryCorrelations.pearsonHrvVsE1rm}</strong>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <p className="mt-2 text-xs text-slate-400">
@@ -677,20 +702,49 @@ export function TelemetryInspector() {
                 <div className="text-xs font-medium uppercase tracking-wider text-slate-400">
                   4–8 Week Trajectory Forecast
                 </div>
-                {trajectories.runningEfficiencyFactor || trajectories.liftTrajectories.length > 0 ? (
-                  <div className="mt-2 space-y-1 text-xs text-slate-300">
+                {trajectories.runningEfficiencyFactor ||
+                trajectories.runningPaceSecPerKm ||
+                trajectories.liftTrajectories.length > 0 ? (
+                  <div className="mt-2 space-y-1.5 text-xs text-slate-300">
                     {trajectories.runningEfficiencyFactor && (
                       <div>
-                        Running EF (+28d):{" "}
+                        Running EF:{" "}
                         <strong>
-                          {trajectories.runningEfficiencyFactor.forecasts[0]?.predicted} m/min/bpm
-                        </strong>
+                          {trajectories.runningEfficiencyFactor.latestValue} →{" "}
+                          {trajectories.runningEfficiencyFactor.forecasts[0]?.predicted}
+                        </strong>{" "}
+                        m/min/bpm{" "}
+                        <span className="text-slate-400">
+                          ({trajectories.runningEfficiencyFactor.slopePerWeek >= 0 ? "+" : ""}
+                          {trajectories.runningEfficiencyFactor.slopePerWeek}/wk)
+                        </span>
+                      </div>
+                    )}
+                    {trajectories.runningPaceSecPerKm && (
+                      <div>
+                        Running Pace (+28d):{" "}
+                        <strong>
+                          {formatPaceFromSeconds(trajectories.runningPaceSecPerKm.latestValue)} →{" "}
+                          {formatPaceFromSeconds(
+                            trajectories.runningPaceSecPerKm.forecasts[0]?.predicted ?? null,
+                          )}
+                        </strong>{" "}
+                        <span className="text-slate-400">
+                          ({trajectories.runningPaceSecPerKm.slopePerWeek >= 0 ? "+" : ""}
+                          {trajectories.runningPaceSecPerKm.slopePerWeek} s/km/wk)
+                        </span>
                       </div>
                     )}
                     {trajectories.liftTrajectories.map((lt) => (
                       <div key={lt.metricKey}>
-                        {lt.metricKey.replace("e1rm_", "")} (+28d):{" "}
-                        <strong>{lt.forecasts[0]?.predicted} kg</strong>
+                        {lt.metricKey.replace("e1rm_", "")}:{" "}
+                        <strong>
+                          {lt.latestValue} → {lt.forecasts[0]?.predicted} kg
+                        </strong>{" "}
+                        <span className="text-slate-400">
+                          ({lt.slopePerWeek >= 0 ? "+" : ""}
+                          {lt.slopePerWeek} kg/wk)
+                        </span>
                       </div>
                     ))}
                   </div>

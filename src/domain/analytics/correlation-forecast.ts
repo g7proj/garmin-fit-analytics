@@ -85,6 +85,8 @@ export interface PairedRecoveryPoint {
   readonly calendar_date: string;
   readonly hrv_ms: number | null;
   readonly sleep_score: number | null;
+  readonly resting_hr_bpm: number | null;
+  readonly body_battery_wake: number | null;
   readonly efficiency_factor: number | null;
   readonly peak_e1rm_kg: number | null;
   readonly quadrant: RecoveryQuadrant | null;
@@ -95,6 +97,8 @@ export interface RecoveryCorrelationSummary {
   readonly hasSufficientSamples: boolean;
   readonly pearsonHrvVsEf: number | null;
   readonly pearsonSleepVsEf: number | null;
+  readonly pearsonRhrVsEf: number | null;
+  readonly pearsonBodyBatteryVsEf: number | null;
   readonly pearsonHrvVsE1rm: number | null;
   readonly points: readonly PairedRecoveryPoint[];
 }
@@ -156,20 +160,36 @@ export function buildRecoveryCorrelationSummary(
       const bio = bioByDate.get(date);
       const hrv = bio?.hrv_overnight_avg_ms ?? sleep?.avg_overnight_hrv_ms ?? null;
       const sleepScore = sleep?.sleep_score ?? null;
+      const restingHr = bio?.resting_hr_bpm ?? null;
+      const bodyBatteryWake = bio?.body_battery_wake ?? null;
       const ef = efByDate.get(date) ?? null;
       const e1rm = e1rmByDate.get(date) ?? null;
       return {
         calendar_date: date,
         hrv_ms: hrv,
         sleep_score: sleepScore,
+        resting_hr_bpm: restingHr,
+        body_battery_wake: bodyBatteryWake,
         efficiency_factor: ef,
         peak_e1rm_kg: e1rm,
       };
     })
-    .filter((p) => p.hrv_ms !== null || p.sleep_score !== null);
+    .filter(
+      (p) =>
+        p.hrv_ms !== null ||
+        p.sleep_score !== null ||
+        p.resting_hr_bpm !== null ||
+        p.body_battery_wake !== null,
+    );
 
   const medianHrv = medianOf(
     rawPoints.map((p) => p.hrv_ms).filter((v): v is number => v !== null),
+  );
+  const medianBb = medianOf(
+    rawPoints.map((p) => p.body_battery_wake).filter((v): v is number => v !== null),
+  );
+  const medianRhr = medianOf(
+    rawPoints.map((p) => p.resting_hr_bpm).filter((v): v is number => v !== null),
   );
   const medianEf = medianOf(
     rawPoints.map((p) => p.efficiency_factor).filter((v): v is number => v !== null),
@@ -177,18 +197,23 @@ export function buildRecoveryCorrelationSummary(
 
   const points: PairedRecoveryPoint[] = rawPoints.map((p) => {
     let quadrant: RecoveryQuadrant | null = null;
-    if (
-      p.hrv_ms !== null &&
-      p.efficiency_factor !== null &&
-      medianHrv !== null &&
-      medianEf !== null
-    ) {
-      const highRecovery = p.hrv_ms >= medianHrv;
-      const highOutput = p.efficiency_factor >= medianEf;
-      if (highRecovery && highOutput) quadrant = "peak_adaptation";
-      else if (!highRecovery && highOutput) quadrant = "sympathetic_push";
-      else if (!highRecovery && !highOutput) quadrant = "parasympathetic_fatigue";
-      else quadrant = "deload_recovery";
+    if (p.efficiency_factor !== null && medianEf !== null) {
+      let highRecovery: boolean | null = null;
+      if (p.hrv_ms !== null && medianHrv !== null) {
+        highRecovery = p.hrv_ms >= medianHrv;
+      } else if (p.body_battery_wake !== null && medianBb !== null) {
+        highRecovery = p.body_battery_wake >= medianBb;
+      } else if (p.resting_hr_bpm !== null && medianRhr !== null) {
+        highRecovery = p.resting_hr_bpm <= medianRhr;
+      }
+
+      if (highRecovery !== null) {
+        const highOutput = p.efficiency_factor >= medianEf;
+        if (highRecovery && highOutput) quadrant = "peak_adaptation";
+        else if (!highRecovery && highOutput) quadrant = "sympathetic_push";
+        else if (!highRecovery && !highOutput) quadrant = "parasympathetic_fatigue";
+        else quadrant = "deload_recovery";
+      }
     }
     return { ...p, quadrant };
   });
@@ -200,6 +225,8 @@ export function buildRecoveryCorrelationSummary(
       hasSufficientSamples: false,
       pearsonHrvVsEf: null,
       pearsonSleepVsEf: null,
+      pearsonRhrVsEf: null,
+      pearsonBodyBatteryVsEf: null,
       pearsonHrvVsE1rm: null,
       points,
     };
@@ -212,6 +239,14 @@ export function buildRecoveryCorrelationSummary(
   const sleepEfPairs = points.filter(
     (p): p is PairedRecoveryPoint & { sleep_score: number; efficiency_factor: number } =>
       p.sleep_score !== null && p.efficiency_factor !== null,
+  );
+  const rhrEfPairs = points.filter(
+    (p): p is PairedRecoveryPoint & { resting_hr_bpm: number; efficiency_factor: number } =>
+      p.resting_hr_bpm !== null && p.efficiency_factor !== null,
+  );
+  const bbEfPairs = points.filter(
+    (p): p is PairedRecoveryPoint & { body_battery_wake: number; efficiency_factor: number } =>
+      p.body_battery_wake !== null && p.efficiency_factor !== null,
   );
   const hrvE1rmPairs = points.filter(
     (p): p is PairedRecoveryPoint & { hrv_ms: number; peak_e1rm_kg: number } =>
@@ -228,6 +263,14 @@ export function buildRecoveryCorrelationSummary(
     pearsonSleepVsEf: computePearsonCorrelation(
       sleepEfPairs.map((p) => p.sleep_score),
       sleepEfPairs.map((p) => p.efficiency_factor),
+    ),
+    pearsonRhrVsEf: computePearsonCorrelation(
+      rhrEfPairs.map((p) => p.resting_hr_bpm),
+      rhrEfPairs.map((p) => p.efficiency_factor),
+    ),
+    pearsonBodyBatteryVsEf: computePearsonCorrelation(
+      bbEfPairs.map((p) => p.body_battery_wake),
+      bbEfPairs.map((p) => p.efficiency_factor),
     ),
     pearsonHrvVsE1rm: computePearsonCorrelation(
       hrvE1rmPairs.map((p) => p.hrv_ms),
