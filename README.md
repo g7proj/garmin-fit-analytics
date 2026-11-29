@@ -10,6 +10,51 @@ Production-grade, open-source, self-hosted multi-sport and biometric analytics p
 - **Privacy-First Multi-Tenancy:** Invite-gated authentication with strict PostgreSQL Row-Level Security (`FORCE ROW LEVEL SECURITY`) isolating every tenant's health and GPS history.
 - **Mobile-First Zero-Cost Stack:** Installable PWA built with Next.js, TypeScript, Tailwind CSS, `@garmin/fitsdk`, and PostgreSQL/Supabase—engineered to run at **$0/month** on self-hosted Docker or standard cloud free tiers.
 
+## Project Structure
+
+```text
+src/
+  app/                 # Layer 4: Mobile-first PWA views, manifest, and route handlers
+  domain/
+    ingestion/         # Layer 1: Stateless binary (.fit) & structured decoders
+    analytics/         # Layer 2: Deterministic physiological & workload engines
+    types/             # Shared strict Zod schemas & domain DTOs
+  server/
+    config/            # Layer 3: Validated environment & RLS-scoped persistence config
+tests/
+  unit/                # Vitest unit & edge-case fixture suites (>= 90% domain coverage)
+  e2e/                 # Playwright mobile & desktop browser tests
+```
+
+## Quick Start (Local Development)
+
+1. **Install dependencies** (Node.js `>= 20`):
+   ```bash
+   npm install
+   ```
+2. **Configure environment variables**:
+   ```bash
+   cp .env.example .env.local
+   ```
+3. **Run development server**:
+   ```bash
+   npm run dev
+   ```
+4. **Run verification gates** (TypeScript strict check, ESLint, Vitest coverage):
+   ```bash
+   npm run typecheck
+   npm run lint
+   npm run test:coverage
+   npm run build
+   ```
+
+## Self-Hosted Docker Deployment
+
+```bash
+cp .env.example .env
+docker compose up --build -d
+```
+
 ## Repository Documentation
 
 - [AI Agent Engineering Contract (`agents.md`)](./agents.md) — Architectural boundaries, security mandates, coding standards, and verification gates.

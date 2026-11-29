@@ -1,0 +1,41 @@
+name: CI Quality Gates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Unit Coverage & Standalone Build
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run strict TypeScript check
+        run: npm run typecheck
+
+      - name: Run ESLint (zero warnings)
+        run: npm run lint
+
+      - name: Run Vitest unit suite with >=90% domain coverage gate
+        run: npm run test:coverage
+
+      - name: Verify Next.js standalone production build
+        run: npm run build

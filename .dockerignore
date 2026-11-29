@@ -1,0 +1,15 @@
+node_modules
+.next
+out
+coverage
+playwright-report
+test-results
+.git
+.env
+.env.*
+!.env.example
+*.fit
+*.FIT
+*.tcx
+*.gpx
+uploads
