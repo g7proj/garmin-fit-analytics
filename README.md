@@ -70,9 +70,17 @@ tests/
 
 ## Self-Hosted Docker Deployment
 
+**Development:**
 ```bash
 cp .env.example .env
 docker compose up --build -d
+```
+
+**Production (Hardened `read_only` web container + Automated Backups):**
+```bash
+cp .env.example .env
+docker compose -f docker-compose.prod.yml up --build -d
+./scripts/backup-postgres.sh
 ```
 
 ## Repository Documentation

@@ -24,6 +24,10 @@ import {
 } from "@/components/dashboard/biometrics-charts";
 import { buildSampleHybridWeek } from "@/components/dashboard/sample-hybrid-week";
 import {
+  buildPerformanceTrajectories,
+  buildRecoveryCorrelationSummary,
+} from "@/domain/analytics/correlation-forecast";
+import {
   buildHybridAnalyticsSnapshot,
 } from "@/domain/analytics/hybrid-readiness";
 import type {
@@ -333,6 +337,19 @@ export function TelemetryInspector() {
       ),
     [data.workouts, data.sleepRecords, data.dailyBiometrics],
   );
+  const recoveryCorrelations = useMemo(
+    () =>
+      buildRecoveryCorrelationSummary(
+        data.workouts,
+        data.sleepRecords,
+        data.dailyBiometrics,
+      ),
+    [data.workouts, data.sleepRecords, data.dailyBiometrics],
+  );
+  const trajectories = useMemo(
+    () => buildPerformanceTrajectories(data.workouts),
+    [data.workouts],
+  );
 
   return (
     <div
@@ -615,6 +632,60 @@ export function TelemetryInspector() {
                     ? `${liftingWorkouts[0].total_sets} sets · ${liftingWorkouts[0].total_reps} reps`
                     : "No strength/lifting sets in uploaded files"}
                 </p>
+              </article>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <article className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+                <div className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                  Recovery vs. Output Correlation
+                </div>
+                {recoveryCorrelations.hasSufficientSamples ? (
+                  <div className="mt-2 space-y-1 text-xs text-slate-300">
+                    <div>
+                      HRV vs. Running EF: <strong>r = {recoveryCorrelations.pearsonHrvVsEf ?? "—"}</strong>
+                    </div>
+                    <div>
+                      Sleep vs. Running EF: <strong>r = {recoveryCorrelations.pearsonSleepVsEf ?? "—"}</strong>
+                    </div>
+                    <div>
+                      HRV vs. Peak e1RM: <strong>r = {recoveryCorrelations.pearsonHrvVsE1rm ?? "—"}</strong>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-slate-400">
+                    Paired samples: {recoveryCorrelations.sampleCount}/14 required before computing
+                    intra-individual Pearson correlations.
+                  </p>
+                )}
+              </article>
+
+              <article className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+                <div className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                  4–8 Week Trajectory Forecast
+                </div>
+                {trajectories.runningEfficiencyFactor || trajectories.liftTrajectories.length > 0 ? (
+                  <div className="mt-2 space-y-1 text-xs text-slate-300">
+                    {trajectories.runningEfficiencyFactor && (
+                      <div>
+                        Running EF (+28d):{" "}
+                        <strong>
+                          {trajectories.runningEfficiencyFactor.forecasts[0]?.predicted} m/min/bpm
+                        </strong>
+                      </div>
+                    )}
+                    {trajectories.liftTrajectories.map((lt) => (
+                      <div key={lt.metricKey}>
+                        {lt.metricKey.replace("e1rm_", "")} (+28d):{" "}
+                        <strong>{lt.forecasts[0]?.predicted} kg</strong>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-slate-400">
+                    At least 5 sessions per modality are required to project OLS 4–8w trajectories.
+                  </p>
+                )}
               </article>
             </div>
           </section>

@@ -1,4 +1,8 @@
 import { NextResponse } from "next/server";
+import {
+  buildPerformanceTrajectories,
+  buildRecoveryCorrelationSummary,
+} from "@/domain/analytics/correlation-forecast";
 import { buildHybridAnalyticsSnapshot } from "@/domain/analytics/hybrid-readiness";
 import type {
   ParsedDailyBiometricDto,
@@ -117,10 +121,13 @@ export async function GET(): Promise<NextResponse> {
     streams: null,
   }));
 
+  const sleepDtos = (sleep ?? []) as unknown as ParsedSleepRecordDto[];
+  const bioDtos = (bio ?? []) as unknown as ParsedDailyBiometricDto[];
+
   const snapshot = buildHybridAnalyticsSnapshot(
     workoutDtos,
-    (sleep ?? []) as unknown as ParsedSleepRecordDto[],
-    (bio ?? []) as unknown as ParsedDailyBiometricDto[],
+    sleepDtos,
+    bioDtos,
     {
       ...(profile?.resting_hr_fallback_bpm != null
         ? { restingHrFallback_bpm: profile.resting_hr_fallback_bpm }
@@ -132,5 +139,15 @@ export async function GET(): Promise<NextResponse> {
     },
   );
 
-  return NextResponse.json(snapshot, { status: 200 });
+  const correlations = buildRecoveryCorrelationSummary(workoutDtos, sleepDtos, bioDtos);
+  const trajectories = buildPerformanceTrajectories(workoutDtos);
+
+  return NextResponse.json(
+    {
+      ...snapshot,
+      correlations,
+      trajectories,
+    },
+    { status: 200 },
+  );
 }
