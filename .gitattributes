@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.fit binary
+*.FIT binary
+*.zip binary
+*.png binary
+*.jpg binary
+*.woff2 binary
