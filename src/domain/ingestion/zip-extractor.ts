@@ -39,9 +39,9 @@ export type ZipExtractionResult<
     };
 
 const DEFAULT_MAX_ARCHIVE_BYTES = 104_857_600; // 100 MB
-const DEFAULT_MAX_ENTRIES = 500;
+const DEFAULT_MAX_ENTRIES = 15_000;
 const DEFAULT_MAX_COMPRESSION_RATIO = 100;
-const DEFAULT_MAX_TOTAL_UNCOMPRESSED_BYTES = 157_286_400; // 150 MB
+const DEFAULT_MAX_TOTAL_UNCOMPRESSED_BYTES = 524_288_000; // 500 MB
 
 /**
  * Checks whether an archive entry path attempts Zip-Slip directory traversal

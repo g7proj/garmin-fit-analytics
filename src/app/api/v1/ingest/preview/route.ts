@@ -32,6 +32,7 @@ interface ProcessEntryContext {
   readonly sleepByDate: Map<string, ParsedSleepRecordDto>;
   readonly dailyByDate: Map<string, ParsedDailyBiometricDto>;
   readonly errors: { entryName: string; errorCode: string; message: string }[];
+  skippedMetadataCount: number;
   readonly timezone: string;
   readonly maxWorkoutBytes: number;
 }
@@ -165,6 +166,16 @@ async function processSinglePreviewFile(
       return;
     }
 
+    // Non-workout/non-biometric Garmin FIT metadata files (settings, device, totals, goals)
+    if (
+      workoutRes.errorCode === "NO_WORKOUT_DATA_FOUND" &&
+      !bioRes.ok &&
+      bioRes.errorCode === "NO_WORKOUT_DATA_FOUND"
+    ) {
+      ctx.skippedMetadataCount += 1;
+      return;
+    }
+
     ctx.errors.push({
       entryName: filename,
       errorCode: workoutRes.errorCode,
@@ -214,6 +225,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     sleepByDate: new Map<string, ParsedSleepRecordDto>(),
     dailyByDate: new Map<string, ParsedDailyBiometricDto>(),
     errors: [],
+    skippedMetadataCount: 0,
     timezone,
     maxWorkoutBytes: env.MAX_WORKOUT_UPLOAD_BYTES,
   };
@@ -264,6 +276,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       dailyBiometrics: [...ctx.dailyByDate.values()].sort((a, b) =>
         b.calendar_date.localeCompare(a.calendar_date),
       ),
+      skippedMetadataCount: ctx.skippedMetadataCount,
       errors: ctx.errors,
     },
     { status: 200 },

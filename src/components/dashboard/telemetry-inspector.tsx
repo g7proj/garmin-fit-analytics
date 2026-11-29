@@ -59,6 +59,7 @@ interface PreviewPayload {
   readonly workouts: PreviewWorkout[];
   readonly sleepRecords: ParsedSleepRecordDto[];
   readonly dailyBiometrics: ParsedDailyBiometricDto[];
+  readonly skippedMetadataCount?: number;
   readonly errors: PreviewError[];
 }
 
@@ -470,6 +471,13 @@ export function TelemetryInspector() {
           </div>
         )}
 
+        {data.skippedMetadataCount !== undefined && data.skippedMetadataCount > 0 && (
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 px-4 py-2.5 text-xs text-slate-400">
+            Skipped {data.skippedMetadataCount.toLocaleString()} non-workout Garmin metadata FIT
+            files (device, settings, totals, goals).
+          </div>
+        )}
+
         {data.errors.length > 0 && (
           <section className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-amber-200">
@@ -477,11 +485,16 @@ export function TelemetryInspector() {
               <span>Rejected / Unrecognized Entries ({data.errors.length})</span>
             </h2>
             <ul className="mt-2 space-y-1 text-xs text-amber-100/90">
-              {data.errors.map((err, idx) => (
+              {data.errors.slice(0, 30).map((err, idx) => (
                 <li key={`${err.entryName}-${idx}`}>
                   <strong>{err.entryName}</strong> [{err.errorCode}]: {err.message}
                 </li>
               ))}
+              {data.errors.length > 30 && (
+                <li className="text-amber-300">
+                  ...and {data.errors.length - 30} more entries.
+                </li>
+              )}
             </ul>
           </section>
         )}
