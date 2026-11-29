@@ -61,6 +61,7 @@ tests/
 - `POST /api/v1/auth/login` · `POST /api/v1/auth/signup` · `POST /api/v1/auth/logout` — Session & invite-gated tenant registration.
 - `GET / PUT /api/v1/profile` — Athlete physiological profile (HR zones, FTP, body mass, units, IANA timezone).
 - `GET /api/v1/dashboard` — Authenticated tenant dashboard telemetry feed (workouts, laps, strength sets, sleep, daily biometrics).
+- `GET /api/v1/analytics/hybrid` — Phase 2 Hybrid Strain, EWMA ACWR (7d:28d), Foster Monotony, e1RM progressions, and Systemic Readiness Score (`0–100`).
 - `PATCH /api/v1/workouts/[workoutId]/sets` — Inline strength-set correction with automatic e1RM & Volume Load recalculation under RLS.
 - `POST /api/v1/ingest/preflight` — Client-side SHA-256 batch deduplication check (`1..500` workout & sleep hashes).
 - `POST /api/v1/ingest/workout` — Multipart `.fit`, `.tcx`, `.gpx`, and `.zip` workout ingestion with RLS persistence.

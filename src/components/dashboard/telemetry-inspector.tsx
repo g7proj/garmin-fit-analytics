@@ -23,6 +23,9 @@ import {
   SleepStagesBar,
 } from "@/components/dashboard/biometrics-charts";
 import { buildSampleHybridWeek } from "@/components/dashboard/sample-hybrid-week";
+import {
+  buildHybridAnalyticsSnapshot,
+} from "@/domain/analytics/hybrid-readiness";
 import type {
   ParsedDailyBiometricDto,
   ParsedSleepRecordDto,
@@ -321,6 +324,15 @@ export function TelemetryInspector() {
     () => buildAlignedBiometricTrendSeries(data.sleepRecords, data.dailyBiometrics, trendWindow),
     [data.sleepRecords, data.dailyBiometrics, trendWindow],
   );
+  const hybridSnapshot = useMemo(
+    () =>
+      buildHybridAnalyticsSnapshot(
+        data.workouts,
+        data.sleepRecords,
+        data.dailyBiometrics,
+      ),
+    [data.workouts, data.sleepRecords, data.dailyBiometrics],
+  );
 
   return (
     <div
@@ -494,6 +506,39 @@ export function TelemetryInspector() {
 
         {activeTab === "today" && hasAnyData && (
           <section className="space-y-4">
+            <article className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+              <div>
+                <div className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                  Systemic Readiness &amp; Hybrid Load
+                </div>
+                <div className="mt-1 flex items-baseline gap-2.5">
+                  <span className="text-3xl font-bold text-slate-50">
+                    {hybridSnapshot.readiness.score ?? "—"}
+                  </span>
+                  <span className="text-xs font-semibold uppercase text-emerald-300">
+                    {hybridSnapshot.readiness.band.replace("_", " ")}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-slate-400">
+                  {hybridSnapshot.overloadAlert.message}
+                </p>
+              </div>
+              <div className="flex gap-3 text-right text-xs">
+                <div className="rounded-xl bg-slate-950/70 px-3 py-2">
+                  <div className="text-slate-500">EWMA ACWR</div>
+                  <div className="mt-0.5 font-semibold text-slate-100">
+                    {hybridSnapshot.acwrHybrid.acwr ?? "Cold Start (<21d)"}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-slate-950/70 px-3 py-2">
+                  <div className="text-slate-500">7d Strain</div>
+                  <div className="mt-0.5 font-semibold text-slate-100">
+                    {hybridSnapshot.weeklyMonotony.weeklyLoad}
+                  </div>
+                </div>
+              </div>
+            </article>
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <article className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
                 <div className="flex items-center justify-between">
@@ -712,6 +757,28 @@ export function TelemetryInspector() {
 
         {activeTab === "lifting" && (
           <section className="space-y-4">
+            {hybridSnapshot.liftProgressions.length > 0 && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {hybridSnapshot.liftProgressions.slice(0, 6).map((lift) => (
+                  <article
+                    key={lift.exercise_slug}
+                    className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5"
+                  >
+                    <div className="font-mono text-xs text-emerald-300">
+                      {lift.exercise_slug}
+                    </div>
+                    <div className="mt-1 flex items-baseline justify-between">
+                      <span className="text-xl font-bold text-slate-50">
+                        {lift.best_e1rm_kg} kg
+                      </span>
+                      <span className="text-xs text-slate-400">
+                        Best e1RM ({lift.points.length}d)
+                      </span>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
             {liftingWorkouts.length === 0 ? (
               <p className="text-sm text-slate-400">
                 No strength or Olympic weightlifting `set` messages found in uploaded files.
