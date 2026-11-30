@@ -45,19 +45,19 @@ export async function GET(): Promise<NextResponse> {
       .from("workouts")
       .select("*")
       .order("started_at", { ascending: false })
-      .limit(30),
+      .limit(250),
     supabase.from("workout_laps").select("*").order("lap_index", { ascending: true }),
     supabase.from("strength_sets").select("*").order("set_order", { ascending: true }),
     supabase
       .from("sleep_records")
       .select("*")
       .order("calendar_date", { ascending: false })
-      .limit(30),
+      .limit(180),
     supabase
       .from("daily_biometrics")
       .select("*")
       .order("calendar_date", { ascending: false })
-      .limit(30),
+      .limit(180),
   ]);
 
   if (workoutsErr || sleepErr || bioErr) {

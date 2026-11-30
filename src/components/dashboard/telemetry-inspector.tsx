@@ -8,6 +8,7 @@ import {
   FileWarning,
   HeartPulse,
   LogIn,
+  LogOut,
   MoonStar,
   Pencil,
   ShieldCheck,
@@ -159,11 +160,34 @@ export function TelemetryInspector() {
     errors: [],
   });
 
+  async function refreshDashboardFromDb(): Promise<boolean> {
+    const res = await fetch("/api/v1/dashboard", { cache: "no-store" });
+    if (!res.ok) return false;
+    const json: unknown = await res.json();
+    if (
+      typeof json === "object" &&
+      json !== null &&
+      "authenticated" in json &&
+      json.authenticated === true
+    ) {
+      const dbPayload = json as unknown as PreviewPayload;
+      setIsAuthenticatedDb(true);
+      setData({
+        workouts: dbPayload.workouts ?? [],
+        sleepRecords: dbPayload.sleepRecords ?? [],
+        dailyBiometrics: dbPayload.dailyBiometrics ?? [],
+        errors: [],
+      });
+      return true;
+    }
+    return false;
+  }
+
   useEffect(() => {
     let active = true;
     async function loadAuthenticatedDashboard() {
       try {
-        const res = await fetch("/api/v1/dashboard");
+        const res = await fetch("/api/v1/dashboard", { cache: "no-store" });
         if (!res.ok || !active) return;
         const json: unknown = await res.json();
         if (
@@ -192,10 +216,59 @@ export function TelemetryInspector() {
     };
   }, []);
 
+  async function handleSignOut() {
+    await fetch("/api/v1/auth/logout", { method: "POST" }).catch(() => {});
+    setIsAuthenticatedDb(false);
+    setData({ workouts: [], sleepRecords: [], dailyBiometrics: [], errors: [] });
+    setEditingSetKey(null);
+  }
+
   const hasAnyData =
     data.workouts.length > 0 ||
     data.sleepRecords.length > 0 ||
     data.dailyBiometrics.length > 0;
+
+  async function persistFileToDb(file: File): Promise<{ ok: boolean; error?: string }> {
+    const lower = file.name.trim().toLowerCase();
+    const isBiometricOnly = lower.endsWith(".json") || lower.endsWith(".csv");
+    const primaryEndpoint = isBiometricOnly
+      ? "/api/v1/ingest/biometrics"
+      : "/api/v1/ingest/workout";
+
+    const sendToEndpoint = async (endpoint: string): Promise<Response> => {
+      const fd = new FormData();
+      fd.append("file", file);
+      return fetch(endpoint, { method: "POST", body: fd });
+    };
+
+    let response = await sendToEndpoint(primaryEndpoint);
+    if (!response.ok && lower.endsWith(".zip") && response.status === 422) {
+      response = await sendToEndpoint("/api/v1/ingest/biometrics");
+    }
+
+    if (response.ok) {
+      return { ok: true };
+    }
+
+    let message = `HTTP ${response.status} while saving ${file.name}.`;
+    try {
+      const errJson: unknown = await response.json();
+      if (
+        typeof errJson === "object" &&
+        errJson !== null &&
+        "error" in errJson &&
+        typeof errJson.error === "object" &&
+        errJson.error !== null &&
+        "message" in errJson.error &&
+        typeof errJson.error.message === "string"
+      ) {
+        message = errJson.error.message;
+      }
+    } catch {
+      // Non-JSON error response (e.g., 413 payload limit at edge proxy).
+    }
+    return { ok: false, error: message };
+  }
 
   async function handleFilesSelected(selectedFiles: File[]) {
     if (selectedFiles.length === 0) return;
@@ -203,6 +276,27 @@ export function TelemetryInspector() {
     setUploadError(null);
 
     try {
+      if (isAuthenticatedDb) {
+        const failures: { entryName: string; errorCode: string; message: string }[] = [];
+        for (const file of selectedFiles) {
+          const result = await persistFileToDb(file);
+          if (!result.ok) {
+            failures.push({
+              entryName: file.name,
+              errorCode: "INGEST_FAILED",
+              message: result.error ?? "Failed to persist file.",
+            });
+          }
+        }
+        await refreshDashboardFromDb();
+        if (failures.length > 0) {
+          setData((prev) => ({ ...prev, errors: failures }));
+        }
+        setSelectedWorkoutIdx(0);
+        setEditingSetKey(null);
+        return;
+      }
+
       const formData = new FormData();
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
       formData.append("timezone", tz);
@@ -381,13 +475,24 @@ export function TelemetryInspector() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/login"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
-          >
-            <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Sign In</span>
-          </Link>
+          {isAuthenticatedDb ? (
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-sm font-medium text-emerald-200 transition hover:border-emerald-400/60 hover:bg-emerald-500/20"
+            >
+              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Sign Out</span>
+            </button>
+          ) : (
+            <Link
+              href="/login"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+            >
+              <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Sign In</span>
+            </Link>
+          )}
 
           <label
             htmlFor="garmin-file-upload"
