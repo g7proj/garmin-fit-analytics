@@ -1,0 +1,52 @@
+name: Garmin Connect Incremental Sync
+
+on:
+  schedule:
+    # Twice daily (07:30 and 20:30 UTC)
+    - cron: "30 7,20 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Lookback window in days for Garmin activities"
+        required: false
+        default: "7"
+      biometrics_days:
+        description: "Rolling lookback window in days for UDS/sleep/HRV"
+        required: false
+        default: "5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: garmin-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync Garmin Connect -> Web App
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "scripts/requirements.txt"
+
+      - name: Install sync dependencies
+        run: python -m pip install --no-cache-dir -r scripts/requirements.txt
+
+      - name: Run incremental Garmin sync
+        env:
+          GARTH_TOKENS_B64: ${{ secrets.GARTH_TOKENS_B64 }}
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+          APP_USER_EMAIL: ${{ secrets.APP_USER_EMAIL }}
+          APP_USER_PASSWORD: ${{ secrets.APP_USER_PASSWORD }}
+          SYNC_DAYS: ${{ github.event.inputs.days || '7' }}
+          SYNC_BIOMETRICS_DAYS: ${{ github.event.inputs.biometrics_days || '5' }}
+        run: |
+          python scripts/garmin_sync.py sync --days "$SYNC_DAYS" --biometrics-days "$SYNC_BIOMETRICS_DAYS"
