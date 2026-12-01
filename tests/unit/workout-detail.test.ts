@@ -269,6 +269,42 @@ describe("Single-Run Detail Analytics & Route Geometry", () => {
     const nonSteadyDetail = analyzeSingleRunDetail(nonSteadyTestRun, [], zones);
     expect(nonSteadyDetail.cardiacDriftPct).toBeNull();
     expect(nonSteadyDetail.driftStatus).toBe("non_steady");
+
+    // Cold-weather optical wrist HR dropout at steady speed (HR drops from 172 to 65 bpm -> < -25% drift)
+    const dropoutRun = makeDetailedRun({
+      moving_duration_sec: 2000,
+      laps: [
+        {
+          lap_index: 0,
+          started_at: "2026-11-20T07:00:00.000Z",
+          duration_sec: 1000,
+          distance_m: 3800,
+          avg_hr_bpm: 172,
+          max_hr_bpm: 178,
+          avg_speed_mps: 3.8,
+          avg_cadence_spm: 180,
+          avg_power_watts: null,
+          elevation_gain_m: 5,
+          intensity_type: "active",
+        },
+        {
+          lap_index: 1,
+          started_at: "2026-11-20T07:16:40.000Z",
+          duration_sec: 1000,
+          distance_m: 3800,
+          avg_hr_bpm: 65,
+          max_hr_bpm: 90,
+          avg_speed_mps: 3.8,
+          avg_cadence_spm: 180,
+          avg_power_watts: null,
+          elevation_gain_m: 5,
+          intensity_type: "active",
+        },
+      ],
+    });
+    const dropoutDetail = analyzeSingleRunDetail(dropoutRun, [], zones);
+    expect(dropoutDetail.cardiacDriftPct).toBeNull();
+    expect(dropoutDetail.driftStatus).toBe("sensor_dropout");
   });
 
   it("extracts kilometer markers and applies optional 200m privacy trimming", () => {

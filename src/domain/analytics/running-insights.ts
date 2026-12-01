@@ -200,7 +200,9 @@ export function buildAerobicDriftSummary(
       const speedShiftRatio = Math.abs(h2.avgSpeed - h1.avgSpeed) / h1.avgSpeed;
       if (speedShiftRatio <= 0.15) {
         const driftPct = Math.round(((h1.ef - h2.ef) / h1.ef) * 1000) / 10;
-        drifts.push(driftPct);
+        if (driftPct >= -25 && driftPct <= 40) {
+          drifts.push(driftPct);
+        }
       }
     }
   }

@@ -43,6 +43,7 @@ export type CardiacDriftStatus =
   | "coupled"
   | "high_drift"
   | "non_steady"
+  | "sensor_dropout"
   | "too_short";
 
 export interface SingleRunDetailAnalysis {
@@ -167,6 +168,10 @@ function computeSingleWorkoutDrift(
   }
 
   const driftPct = Math.round(((h1.ef - h2.ef) / h1.ef) * 1000) / 10;
+  // At steady pace, extreme negative drift (< -25%) indicates optical wrist HR dropout / sub-harmonic lock.
+  if (driftPct < -25) {
+    return { driftPct: null, status: "sensor_dropout" };
+  }
   return {
     driftPct,
     status: driftPct <= 5 ? "coupled" : "high_drift",
