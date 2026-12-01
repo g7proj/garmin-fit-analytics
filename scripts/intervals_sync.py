@@ -222,6 +222,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
     uds_records = _map_wellness_to_uds_records(wellness_rows)
 
     biometrics_uploaded = 0
+    sleep_upserted = 0
+    daily_biometrics_upserted = 0
     biometrics_failures = 0
     if uds_records:
         payload_bytes = json.dumps(uds_records).encode("utf-8")
@@ -234,6 +236,12 @@ def cmd_sync(args: argparse.Namespace) -> int:
         )
         if up_resp.status_code in (200, 201):
             biometrics_uploaded = len(uds_records)
+            try:
+                bio_json = up_resp.json()
+                sleep_upserted = int(bio_json.get("sleepUpserted", 0))
+                daily_biometrics_upserted = int(bio_json.get("dailyBiometricsUpserted", 0))
+            except Exception:
+                pass
         else:
             biometrics_failures += 1
             print(f"Biometrics upload failed: HTTP {up_resp.status_code}", file=sys.stderr)
@@ -247,7 +255,9 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 "workoutsSkippedNoFit": skipped_no_fit,
                 "workoutsSkippedOversize": skipped_oversize,
                 "workoutFailures": workout_failures,
-                "wellnessDaysUploaded": biometrics_uploaded,
+                "wellnessDaysSent": biometrics_uploaded,
+                "sleepUpserted": sleep_upserted,
+                "dailyBiometricsUpserted": daily_biometrics_upserted,
                 "biometricsFailures": biometrics_failures,
             }
         )
