@@ -40,14 +40,14 @@ export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
       const isDarkDom = document.documentElement.classList.contains("dark");
       const tileUrl =
         styleMode === "topo"
-          ? "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
+          ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
           : isDarkDom
             ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
             : "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
 
       const attribution =
         styleMode === "topo"
-          ? '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; OpenTopoMap'
+          ? "Tiles &copy; Esri &mdash; Esri, USGS, NOAA"
           : '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; CARTO';
 
       const map = L.map(container, {

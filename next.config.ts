@@ -41,7 +41,7 @@ const securityHeaders = [
       "default-src 'self'",
       isDev ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'" : "script-src 'self' 'unsafe-inline'",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://*.tile.opentopomap.org https://*.tile.openstreetmap.org",
+      "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://services.arcgisonline.com https://*.tile.openstreetmap.org",
       "font-src 'self'",
       resolveConnectSources(),
       "frame-ancestors 'none'",
