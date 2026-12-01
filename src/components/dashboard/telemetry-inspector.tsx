@@ -25,7 +25,10 @@ import {
 } from "@/components/dashboard/biometrics-charts";
 import { RunningInsightsCards } from "@/components/dashboard/running-insights-cards";
 import { buildSampleHybridWeek } from "@/components/dashboard/sample-hybrid-week";
-import { ZoneCalibrationCard } from "@/components/dashboard/zone-calibration-card";
+import {
+  type ProfileDefaults,
+  ZoneCalibrationCard,
+} from "@/components/dashboard/zone-calibration-card";
 import { UI_TRANSLATIONS } from "@/components/ui/i18n";
 import { MetricTooltip } from "@/components/ui/metric-tooltip";
 import {
@@ -171,10 +174,10 @@ export function TelemetryInspector() {
   const [trendWindow, setTrendWindow] = useState<7 | 30>(7);
   const [selectedWorkoutIdx, setSelectedWorkoutIdx] = useState(0);
   const [isAuthenticatedDb, setIsAuthenticatedDb] = useState(false);
-  const [profileHr, setProfileHr] = useState<{
-    max_hr_bpm: number | null;
-    resting_hr_fallback_bpm: number | null;
-  }>({ max_hr_bpm: null, resting_hr_fallback_bpm: null });
+  const [profileHr, setProfileHr] = useState<ProfileDefaults>({
+    max_hr_bpm: null,
+    resting_hr_fallback_bpm: null,
+  });
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -244,14 +247,8 @@ export function TelemetryInspector() {
               typeof profJson.profile === "object" &&
               profJson.profile !== null
             ) {
-              const p = profJson.profile as {
-                max_hr_bpm?: number | null;
-                resting_hr_fallback_bpm?: number | null;
-              };
-              setProfileHr({
-                max_hr_bpm: p.max_hr_bpm ?? null,
-                resting_hr_fallback_bpm: p.resting_hr_fallback_bpm ?? null,
-              });
+              const p = profJson.profile as ProfileDefaults;
+              setProfileHr(p);
             }
           }
         }
@@ -1006,12 +1003,14 @@ export function TelemetryInspector() {
             <ZoneCalibrationCard
               calibration={zoneCalibration}
               isAuthenticatedDb={isAuthenticatedDb}
+              existingProfile={profileHr}
               dict={dict}
               onProfileSaved={(nextMaxHr, nextRestHr) =>
-                setProfileHr({
+                setProfileHr((prev) => ({
+                  ...prev,
                   max_hr_bpm: nextMaxHr,
                   resting_hr_fallback_bpm: nextRestHr,
-                })
+                }))
               }
             />
 

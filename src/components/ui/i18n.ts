@@ -79,7 +79,7 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
     },
     labels: {
       tooltipWhat: "What it is",
-      tooltipHow: "How to read",
+      tooltipHow: "Scale & how to read",
       tooltipAction: "What to do",
       todayReadiness: "Readiness & Balance",
       runningLoad: "Running Workload (ACWR)",
@@ -102,7 +102,7 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         title: "Acute:Chronic Workload Ratio (ACWR)",
         what: "Compares your last 7 days of training load (Acute) against your 28-day rolling baseline (Chronic) using exponentially weighted averages.",
         howToRead:
-          "0.80–1.30 is the optimal 'sweet spot'. Above 1.50 signals a sudden load spike; below 0.80 indicates detraining or a taper.",
+          "Scale: < 0.80 (Undertraining / Taper) · 0.80–1.30 (Optimal sweet spot) · 1.31–1.50 (Caution) · > 1.50 (High overload risk).",
         action:
           "Keep weekly mileage increases gradual (~10%). If ACWR > 1.4, swap a hard session for an easy Z2 run or rest.",
       },
@@ -110,7 +110,7 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         title: "Banister TRIMP",
         what: "Training Impulse combines workout duration with heart rate reserve intensity into a single physiological load score.",
         howToRead:
-          "Easy 40–50 min Z2 runs typically score 45–80; hard threshold or long runs score 120–200+.",
+          "Scale per run: < 45 (Recovery) · 45–85 (Easy aerobic) · 86–140 (Solid tempo/long) · > 140 (High physiological strain).",
         action:
           "Use TRIMP to compare sessions of different lengths and paces on a single objective scale.",
       },
@@ -118,7 +118,7 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         title: "Running Efficiency Factor (EF)",
         what: "Measures how many meters per minute you run for each heartbeat (Speed in m/min ÷ Avg HR in bpm).",
         howToRead:
-          "Higher is better (~1.1–1.3 for recreational Z2, 1.3–1.5+ for trained runners). Compare on flat, easy aerobic runs.",
+          "Scale (flat Z2): 0.90–1.10 (Beginner / rebuild) · 1.10–1.30 (Good aerobic base) · 1.30–1.50 (Trained) · > 1.50 (Competitive). Compare yourself over time.",
         action:
           "Watch the 4–8 week trend: rising EF at the same heart rate means your aerobic engine is getting stronger.",
       },
@@ -126,31 +126,31 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         title: "4–8 Week OLS Trajectory Forecast",
         what: "Fits a linear regression across your recent runs to project where your Efficiency Factor and pace are heading in +28 days.",
         howToRead:
-          "Compares your latest single run against the regression projection and shows the weekly rate of change.",
+          "Compares your latest single run against the regression projection. Negative pace slope (-s/km/wk) and positive EF slope (+/wk) indicate improvement.",
         action:
-          "Focus on consistent weekly slope (-s/km/wk or +EF/wk) rather than day-to-day noise.",
+          "Focus on consistent weekly slope rather than day-to-day noise from weather or terrain.",
       },
       recovery_correlation: {
         title: "Recovery vs. Output Correlation (Pearson r)",
         what: "Measures the intra-individual linear relationship between morning recovery markers (RHR, Sleep, HRV) and same-day running efficiency.",
         howToRead:
-          "r ranges from -1 to +1. Values near 0 mean weak linear link; negative RHR correlation (e.g. -0.3) means lower resting HR aligns with better EF.",
+          "Scale: |r| < 0.15 (Negligible) · 0.15–0.30 (Weak) · 0.30–0.50 (Moderate) · > 0.50 (Strong). For RHR, negative r is expected (lower RHR → higher EF).",
         action:
-          "Requires >= 14 paired days. Use strong correlations to decide when to push intensity vs. prioritize sleep.",
+          "Requires >= 14 paired days. Use moderate/strong correlations to decide when to push intensity vs. prioritize rest.",
       },
       resting_hr: {
         title: "Resting Heart Rate (RHR)",
         what: "Your lowest sustained heart rate during rest/sleep, reflecting autonomic recovery and cardiovascular fitness.",
         howToRead:
-          "Compare daily RHR against your 30-day average. A sudden +4 to +7 bpm spike often precedes fatigue, poor sleep, or illness.",
+          "Scale (trained adults): 40–52 bpm (Well conditioned) · 53–62 bpm (Good/Average) · > 65 bpm (Elevated or detrained). Watch +4 to +7 bpm spikes above your 30d mean.",
         action:
-          "If RHR is elevated for 2+ mornings in a row, keep runs easy in Z1–Z2.",
+          "If RHR stays elevated for 2+ mornings in a row, keep runs easy in Z1–Z2.",
       },
       sleep_duration: {
         title: "Sleep Duration",
         what: "Total nocturnal sleep time attributed to the morning wake-up date.",
         howToRead:
-          "Most runners need 7.0–8.5 hours for optimal tissue repair and glycogen/hormonal recovery.",
+          "Scale: < 6.0h (Poor recovery) · 6.0–6.9h (Sub-optimal) · 7.0–8.5h (Optimal for runners) · > 8.5h (High recovery demand).",
         action:
           "Track 7-day rolling averages rather than a single short night.",
       },
@@ -166,15 +166,15 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         title: "Weekly Volume & 80/20 Polarized Mix",
         what: "Tracks weekly running distance alongside the share of time spent in Low (Z1–Z2), Moderate (Z3), and High (Z4–Z5) intensity.",
         howToRead:
-          "Endurance research favors ~80% easy aerobic volume (Z1–Z2) and ~20% quality work (Z4–Z5), minimizing 'grey zone' Z3 fatigue.",
+          "Target scale: ~75–85% Low (Z1–Z2) · < 15% Moderate (Z3 grey zone) · ~10–20% High (Z4–Z5).",
         action:
           "If Z3 exceeds 25–30%, slow down your easy days so hard workouts can be truly fast.",
       },
       aerobic_decoupling: {
         title: "Aerobic Decoupling (Cardiac Drift)",
-        what: "Compares first-half vs. second-half Efficiency Factor on steady runs >= 35 min. Measures how much HR drifts upward at constant pace.",
+        what: "Compares first-half vs. second-half Efficiency Factor on steady runs >= 30 min. Measures how much HR drifts upward at constant pace.",
         howToRead:
-          "< 5% drift indicates strong aerobic endurance at that pace; > 8–10% signals insufficient aerobic base, heat, or dehydration.",
+          "Scale: < 3% (Excellent aerobic endurance) · 3–5% (Good / Coupled) · 5–8% (Moderate drift) · > 8% (High drift / fatigue / heat).",
         action:
           "Run easy Z2 sessions at a pace where drift stays under 5%.",
       },
@@ -182,7 +182,7 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         title: "Readiness Score",
         what: "Composite readiness index combining HRV/RHR deviations, sleep duration/quality, and acute workload balance.",
         howToRead:
-          "70–100 (Green): ready for quality work; 45–69 (Amber): steady aerobic volume; < 45 (Red): prioritize recovery.",
+          "Scale: 75–100 (Optimal / Green) · 50–74 (Steady aerobic / Amber) · < 50 (Fatigued / Prioritize recovery).",
         action:
           "Use readiness as a daily guardrail alongside how your legs actually feel during warm-up.",
       },
@@ -207,7 +207,7 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
     },
     labels: {
       tooltipWhat: "Cos'è",
-      tooltipHow: "Come si legge",
+      tooltipHow: "Scala & lettura",
       tooltipAction: "Cosa fare",
       todayReadiness: "Prontezza & Equilibrio",
       runningLoad: "Carico Corsa (ACWR)",
@@ -230,7 +230,7 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         title: "Rapporto Carico Acuto:Cronico (ACWR)",
         what: "Confronta il carico degli ultimi 7 giorni (Acuto) con la tua media mobile degli ultimi 28 giorni (Cronico) tramite media esponenziale.",
         howToRead:
-          "0.80–1.30 è la fascia ottimale. Oltre 1.50 indica un picco brusco di carico; sotto 0.80 indica scarico o calo di volume.",
+          "Scala: < 0.80 (Scarico / Poco volume) · 0.80–1.30 (Fascia ottimale) · 1.31–1.50 (Attenzione) · > 1.50 (Alto rischio sovraccarico).",
         action:
           "Aumenta il chilometraggio gradualmente (~10%/sett). Se ACWR > 1.4, sostituisci un lavoro intenso con una corsa facile in Z2.",
       },
@@ -238,7 +238,7 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         title: "Banister TRIMP",
         what: "Training Impulse unisce durata dell'uscita e intensità sulla riserva cardiaca in un unico punteggio di carico fisiologico.",
         howToRead:
-          "Una corsa facile Z2 di 40–50 min vale circa 45–80; un medio/soglia o un lungo impegnativo supera 120–200.",
+          "Scala per seduta: < 45 (Recupero) · 45–85 (Aerobico facile) · 86–140 (Medio / Lungo) · > 140 (Carico elevato).",
         action:
           "Usalo per confrontare sedute di durata e passo diversi su una scala oggettiva comune.",
       },
@@ -246,7 +246,7 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         title: "Efficiency Factor (EF)",
         what: "Indica quanti metri al minuto corri per ogni battito cardiaco (Velocità in m/min ÷ FC media in bpm).",
         howToRead:
-          "Più alto è, meglio è (~1.1–1.3 amatore aerobico Z2, 1.3–1.5+ runner evoluto). Confrontalo su corse lente in piano.",
+          "Scala (corsa Z2 in piano): 0.90–1.10 (Base iniziale) · 1.10–1.30 (Buona efficienza amatoriale) · 1.30–1.50 (Ben allenato) · > 1.50 (Avanzato).",
         action:
           "Osserva il trend su 4–8 settimane: se l'EF sale a parità di battiti, la tua base aerobica sta migliorando.",
       },
@@ -254,15 +254,15 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         title: "Proiezione Lineare 4–8 Settimane",
         what: "Calcola la regressione lineare sulle tue corse recenti per stimare l'andamento di EF e passo tra +28 giorni.",
         howToRead:
-          "Confronta il valore dell'ultima corsa con la proiezione della retta e mostra la variazione media settimanale.",
+          "Confronta il valore dell'ultima corsa con la proiezione della retta. Pendenza passo negativa (-s/km/sett) e EF positivo (+/sett) indicano progresso.",
         action:
-          "Guarda la pendenza costante nel tempo (-s/km/sett o +EF/sett) più che la singola uscita isolata.",
+          "Guarda la pendenza costante nel tempo più che la singola uscita isolata.",
       },
       recovery_correlation: {
         title: "Correlazione Recupero vs. Resa (Pearson r)",
         what: "Misura il legame lineare tra i parametri di recupero (RHR, Sonno, HRV) e l'Efficiency Factor della corsa nello stesso giorno.",
         howToRead:
-          "r varia da -1 a +1. Vicino a 0 indica legame debole; per RHR un r negativo (es. -0.3) significa che battiti a riposo più bassi si associano a EF migliore.",
+          "Scala: |r| < 0.15 (Trascurabile) · 0.15–0.30 (Debole) · 0.30–0.50 (Moderata) · > 0.50 (Forte). Per RHR un valore negativo è positivo (RHR più bassa → EF più alto).",
         action:
           "Richiede >= 14 giorni accoppiati. Quando emerge una correlazione chiara, usala per decidere quando spingere o recuperare.",
       },
@@ -270,7 +270,7 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         title: "Frequenza Cardiaca a Riposo (RHR)",
         what: "La frequenza cardiaca minima sostenuta a riposo/sonno, indicatore di recupero autonomico e forma aerobica.",
         howToRead:
-          "Confronta il valore del giorno con la tua media a 30 giorni. Un rialzo di +4 / +7 bpm spesso segnala fatica, poco sonno o stress.",
+          "Scala (adulti attivi): 40–52 bpm (Ottima condizione) · 53–62 bpm (Buona / Nella media) · > 65 bpm (Elevata o poco allenato). Occhio a picchi di +4 / +7 bpm sulla media 30g.",
         action:
           "Se la RHR resta alta per 2+ mattine di fila, mantieni le corse facili in Z1–Z2.",
       },
@@ -278,7 +278,7 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         title: "Durata del Sonno",
         what: "Ore totali di sonno notturno attribuite alla mattina del risveglio.",
         howToRead:
-          "Per chi corre con costanza, la fascia ideale è in genere 7.0–8.5 ore per recupero muscolare e ormonale.",
+          "Scala: < 6.0h (Insufficiente) · 6.0–6.9h (Discreto / Sotto media) · 7.0–8.5h (Ottimale per chi corre) · > 8.5h (Alto bisogno di recupero).",
         action:
           "Valuta la media settimanale più che una singola notte corta.",
       },
@@ -294,15 +294,15 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         title: "Volume Settimanale & Mix Polarizzato 80/20",
         what: "Mostra km e ore settimanali insieme alla quota di tempo in Bassa (Z1–Z2), Media (Z3) e Alta intensità (Z4–Z5).",
         howToRead:
-          "Il modello 80/20 punta a ~80% di corsa aerobica facile (Z1–Z2) e ~20% di qualità (Z4–Z5), evitando eccessi nella 'zona grigia' Z3.",
+          "Scala target 80/20: ~75–85% Bassa (Z1–Z2) · < 15% Media (Z3 zona grigia) · ~10–20% Alta (Z4–Z5).",
         action:
           "Se la Z3 supera il 25–30%, rallenta leggermente i lenti per arrivare più fresco ai lavori veloci.",
       },
       aerobic_decoupling: {
         title: "Efficienza Aerobica & Deriva Cardiaca",
-        what: "Confronta l'EF della prima metà rispetto alla seconda metà su corse regolari >= 35 min, misurando la deriva dei battiti a pari passo.",
+        what: "Confronta l'EF della prima metà rispetto alla seconda metà su corse regolari >= 30 min, misurando la deriva dei battiti a pari passo.",
         howToRead:
-          "< 5% indica un'ottima tenuta aerobica a quel ritmo; > 8–10% segnala base aerobica ancora in costruzione, caldo o stanchezza.",
+          "Scala: < 3% (Ottima tenuta aerobica) · 3–5% (Buona) · 5–8% (Deriva moderata) · > 8% (Deriva alta / fatica / caldo).",
         action:
           "Nei lenti Z2 cerca un passo in cui la deriva resti sotto il 5%.",
       },
@@ -310,7 +310,7 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         title: "Indice di Prontezza (Readiness)",
         what: "Sintesi tra deviazione di HRV/RHR, sonno e bilancio del carico acuto.",
         howToRead:
-          "70–100 (Verde): pronto per qualità; 45–69 (Ambra): volume aerobico regolare; < 45 (Rosso): privilegia recupero.",
+          "Scala: 75–100 (Ottima / Verde) · 50–74 (Media / Aerobico regolare) · < 50 (Bassa / Privilegia recupero).",
         action:
           "Usalo come bussola quotidiana insieme alle sensazioni reali durante il riscaldamento.",
       },

@@ -6,9 +6,22 @@ import type { UiDictionary } from "@/components/ui/i18n";
 import { MetricTooltip } from "@/components/ui/metric-tooltip";
 import type { HrZoneCalibrationSummary } from "@/domain/analytics/zone-calibration";
 
+export interface ProfileDefaults {
+  readonly display_name?: string;
+  readonly default_timezone?: string;
+  readonly unit_preference?: "metric" | "imperial";
+  readonly sex_biological?: "male" | "female" | "unspecified";
+  readonly max_hr_bpm: number | null;
+  readonly resting_hr_fallback_bpm: number | null;
+  readonly lactate_threshold_hr_bpm?: number | null;
+  readonly ftp_watts?: number | null;
+  readonly body_mass_kg?: number | null;
+}
+
 interface ZoneCalibrationCardProps {
   readonly calibration: HrZoneCalibrationSummary;
   readonly isAuthenticatedDb: boolean;
+  readonly existingProfile?: ProfileDefaults;
   readonly dict: UiDictionary;
   readonly onProfileSaved: (nextMaxHr: number, nextRestHr: number) => void;
 }
@@ -16,6 +29,7 @@ interface ZoneCalibrationCardProps {
 export function ZoneCalibrationCard({
   calibration,
   isAuthenticatedDb,
+  existingProfile,
   dict,
   onProfileSaved,
 }: ZoneCalibrationCardProps) {
@@ -25,6 +39,7 @@ export function ZoneCalibrationCard({
     calibration.lthrZones ? "lthr" : "karvonen",
   );
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const maxHrInput = maxHrOverride ?? String(calibration.effectiveMaxHr_bpm);
   const restHrInput = restHrOverride ?? String(calibration.effectiveRestingHr_bpm);
@@ -35,16 +50,19 @@ export function ZoneCalibrationCard({
       : calibration.karvonenZones;
 
   async function handleSaveProfile() {
+    setErrorMessage(null);
     const parsedMax = Number(maxHrInput);
     const parsedRest = Number(restHrInput);
     if (
       !Number.isFinite(parsedMax) ||
-      parsedMax < 120 ||
-      parsedMax > 230 ||
+      parsedMax < 100 ||
+      parsedMax > 240 ||
       !Number.isFinite(parsedRest) ||
-      parsedRest < 30 ||
+      parsedRest < 20 ||
+      parsedRest > 140 ||
       parsedRest >= parsedMax
     ) {
+      setErrorMessage("Max HR must be 100–240 bpm and higher than Rest HR (20–140 bpm).");
       setSaveState("error");
       return;
     }
@@ -60,15 +78,42 @@ export function ZoneCalibrationCard({
 
     setSaveState("saving");
     try {
+      const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
       const res = await fetch("/api/v1/profile", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          max_hr_bpm: Math.round(parsedMax),
-          resting_hr_fallback_bpm: Math.round(parsedRest),
+          displayName: existingProfile?.display_name ?? "Athlete",
+          defaultTimezone: existingProfile?.default_timezone ?? browserTz,
+          unitPreference: existingProfile?.unit_preference ?? "metric",
+          sexBiological: existingProfile?.sex_biological ?? "unspecified",
+          restingHrFallback_bpm: Math.round(parsedRest),
+          maxHr_bpm: Math.round(parsedMax),
+          lactateThresholdHr_bpm:
+            existingProfile?.lactate_threshold_hr_bpm ?? calibration.estimatedLthr_bpm ?? null,
+          ftp_watts: existingProfile?.ftp_watts ?? null,
+          bodyMass_kg: existingProfile?.body_mass_kg ?? null,
         }),
       });
       if (!res.ok) {
+        let serverMsg = `Unable to save profile (HTTP ${res.status}).`;
+        try {
+          const errJson: unknown = await res.json();
+          if (
+            typeof errJson === "object" &&
+            errJson !== null &&
+            "error" in errJson &&
+            typeof errJson.error === "object" &&
+            errJson.error !== null &&
+            "message" in errJson.error &&
+            typeof errJson.error.message === "string"
+          ) {
+            serverMsg = errJson.error.message;
+          }
+        } catch {
+          // Keep HTTP fallback message.
+        }
+        setErrorMessage(serverMsg);
         setSaveState("error");
         return;
       }
@@ -78,6 +123,7 @@ export function ZoneCalibrationCard({
       setSaveState("saved");
       setTimeout(() => setSaveState("idle"), 2000);
     } catch {
+      setErrorMessage("Network error while saving profile.");
       setSaveState("error");
     }
   }
@@ -204,7 +250,9 @@ export function ZoneCalibrationCard({
           </span>
         </button>
         {saveState === "error" && (
-          <span className="text-rose-600 dark:text-rose-400">Invalid HR range</span>
+          <span className="text-rose-600 dark:text-rose-400">
+            {errorMessage ?? "Invalid HR range"}
+          </span>
         )}
       </div>
     </article>
