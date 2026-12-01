@@ -73,9 +73,9 @@ export function BiometricTrendChart({
 
   if (valid.length === 0) {
     return (
-      <article className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-        <div className="text-xs font-medium text-slate-400">{title}</div>
-        <p className="mt-4 text-xs text-slate-500">No samples in selected window.</p>
+      <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+        <div className="text-xs font-medium text-[var(--text-secondary)]">{title}</div>
+        <p className="mt-4 text-xs text-[var(--text-muted)]">No samples in selected window.</p>
       </article>
     );
   }
@@ -106,10 +106,10 @@ export function BiometricTrendChart({
     .join(" ");
 
   return (
-    <article className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+    <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-xs font-medium text-slate-300">{title}</span>
-        <span className="text-sm font-semibold text-slate-50">
+        <span className="text-xs font-medium text-[var(--text-secondary)]">{title}</span>
+        <span className="text-sm font-semibold tabular-nums text-[var(--text-primary)]">
           {latest?.val} {unit}
         </span>
       </div>

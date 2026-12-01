@@ -23,7 +23,17 @@ import {
   BiometricTrendChart,
   SleepStagesBar,
 } from "@/components/dashboard/biometrics-charts";
+import { RunningInsightsCards } from "@/components/dashboard/running-insights-cards";
 import { buildSampleHybridWeek } from "@/components/dashboard/sample-hybrid-week";
+import { ZoneCalibrationCard } from "@/components/dashboard/zone-calibration-card";
+import { UI_TRANSLATIONS } from "@/components/ui/i18n";
+import { MetricTooltip } from "@/components/ui/metric-tooltip";
+import {
+  LanguageToggle,
+  ThemeToggle,
+  useLocalePreference,
+  useThemePreference,
+} from "@/components/ui/theme-language-controls";
 import {
   buildPerformanceTrajectories,
   buildRecoveryCorrelationSummary,
@@ -31,6 +41,12 @@ import {
 import {
   buildHybridAnalyticsSnapshot,
 } from "@/domain/analytics/hybrid-readiness";
+import {
+  buildAerobicDriftSummary,
+  buildRunningBenchmarks,
+  buildWeeklyRunningSummary,
+} from "@/domain/analytics/running-insights";
+import { buildHrZoneCalibration } from "@/domain/analytics/zone-calibration";
 import type {
   ParsedDailyBiometricDto,
   ParsedSleepRecordDto,
@@ -141,11 +157,24 @@ function PolylineSvgPreview({ encoded }: { readonly encoded: string }) {
 }
 
 export function TelemetryInspector() {
+  const [theme, setTheme] = useThemePreference();
+  const [locale, setLocale] = useLocalePreference();
+  const dict = UI_TRANSLATIONS[locale];
+  const tooltipLabels = {
+    what: dict.labels.tooltipWhat,
+    how: dict.labels.tooltipHow,
+    action: dict.labels.tooltipAction,
+  };
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>("today");
   const [trendWindow, setTrendWindow] = useState<7 | 30>(7);
   const [selectedWorkoutIdx, setSelectedWorkoutIdx] = useState(0);
   const [isAuthenticatedDb, setIsAuthenticatedDb] = useState(false);
+  const [profileHr, setProfileHr] = useState<{
+    max_hr_bpm: number | null;
+    resting_hr_fallback_bpm: number | null;
+  }>({ max_hr_bpm: null, resting_hr_fallback_bpm: null });
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -205,6 +234,26 @@ export function TelemetryInspector() {
             dailyBiometrics: dbPayload.dailyBiometrics ?? [],
             errors: [],
           });
+          const profRes = await fetch("/api/v1/profile", { cache: "no-store" }).catch(() => null);
+          if (profRes?.ok && active) {
+            const profJson: unknown = await profRes.json();
+            if (
+              typeof profJson === "object" &&
+              profJson !== null &&
+              "profile" in profJson &&
+              typeof profJson.profile === "object" &&
+              profJson.profile !== null
+            ) {
+              const p = profJson.profile as {
+                max_hr_bpm?: number | null;
+                resting_hr_fallback_bpm?: number | null;
+              };
+              setProfileHr({
+                max_hr_bpm: p.max_hr_bpm ?? null,
+                resting_hr_fallback_bpm: p.resting_hr_fallback_bpm ?? null,
+              });
+            }
+          }
         }
       } catch {
         // Local preview mode remains available if dashboard API is unreachable.
@@ -449,6 +498,49 @@ export function TelemetryInspector() {
     () => buildPerformanceTrajectories(data.workouts),
     [data.workouts],
   );
+  const zoneCalibration = useMemo(
+    () => buildHrZoneCalibration(data.workouts, data.dailyBiometrics, profileHr),
+    [data.workouts, data.dailyBiometrics, profileHr],
+  );
+  const weeklyRunning = useMemo(
+    () => buildWeeklyRunningSummary(data.workouts, 8),
+    [data.workouts],
+  );
+  const aerobicDrift = useMemo(
+    () => buildAerobicDriftSummary(data.workouts),
+    [data.workouts],
+  );
+  const runningBenchmarks = useMemo(
+    () => buildRunningBenchmarks(data.workouts),
+    [data.workouts],
+  );
+
+  const visibleTabs = useMemo(() => {
+    const base = [
+      { key: "today" as const, label: dict.tabs.today, icon: HeartPulse },
+      {
+        key: "workouts" as const,
+        label: `${dict.tabs.running} (${data.workouts.length})`,
+        icon: Activity,
+      },
+      {
+        key: "sleep" as const,
+        label: `${dict.tabs.sleep} (${data.sleepRecords.length})`,
+        icon: MoonStar,
+      },
+    ];
+    if (liftingWorkouts.length > 0) {
+      return [
+        ...base,
+        {
+          key: "lifting" as const,
+          label: `${dict.tabs.lifting} (${liftingWorkouts.length})`,
+          icon: Dumbbell,
+        },
+      ];
+    }
+    return base;
+  }, [dict.tabs, data.workouts.length, data.sleepRecords.length, liftingWorkouts.length]);
 
   return (
     <div
@@ -456,9 +548,9 @@ export function TelemetryInspector() {
       onDrop={onDropZoneDrop}
       className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-4 pb-24 pt-6 sm:px-6 lg:px-8"
     >
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div className="min-w-0 flex-1">
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+          <div className="inline-flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
               {isAuthenticatedDb
@@ -466,42 +558,53 @@ export function TelemetryInspector() {
                 : "Self-Hosted · Local Preview & RLS Ready"}
             </span>
           </div>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
             Garmin FIT Analytics
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Hybrid endurance, Olympic weightlifting, and daily systemic recovery telemetry.
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            {dict.headerSubtitle}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <LanguageToggle locale={locale} onChange={setLocale} />
+          <ThemeToggle
+            theme={theme}
+            onChange={setTheme}
+            labels={{
+              system: dict.labels.themeSystem,
+              dark: dict.labels.themeDark,
+              light: dict.labels.themeLight,
+            }}
+          />
+
           {isAuthenticatedDb ? (
             <button
               type="button"
               onClick={() => void handleSignOut()}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-sm font-medium text-emerald-200 transition hover:border-emerald-400/60 hover:bg-emerald-500/20"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-sm font-medium text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-200"
             >
               <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Sign Out</span>
+              <span>{dict.signOut}</span>
             </button>
           ) : (
             <Link
               href="/login"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm font-medium text-[var(--text-primary)] transition hover:border-[var(--border-strong)]"
             >
               <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Sign In</span>
+              <span>{dict.signIn}</span>
             </Link>
           )}
 
           <label
             htmlFor="garmin-file-upload"
-            className={`relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 ${
+            className={`relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-md bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 dark:bg-emerald-500 dark:text-slate-950 ${
               isUploading ? "pointer-events-none opacity-60" : ""
             }`}
           >
             <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{isUploading ? "Decoding..." : "Import Garmin Files"}</span>
+            <span>{isUploading ? dict.decoding : dict.importFiles}</span>
             <input
               id="garmin-file-upload"
               ref={fileInputRef}
@@ -515,15 +618,15 @@ export function TelemetryInspector() {
             />
           </label>
 
-          {hasAnyData && (
+          {hasAnyData && !isAuthenticatedDb && (
             <button
               type="button"
               onClick={() => {
                 setData({ workouts: [], sleepRecords: [], dailyBiometrics: [], errors: [] });
                 setEditingSetKey(null);
               }}
-              aria-label="Clear preview data"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-700 bg-slate-900 p-2.5 text-slate-400 hover:text-rose-300"
+              aria-label={dict.clearPreview}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-[var(--text-muted)] hover:text-rose-500"
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -534,20 +637,11 @@ export function TelemetryInspector() {
       <div
         role="tablist"
         aria-label="Dashboard sections"
-        className="mt-4 hidden grid-cols-4 gap-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-1.5 sm:grid"
+        className={`mt-4 hidden gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 sm:grid ${
+          visibleTabs.length === 4 ? "grid-cols-4" : "grid-cols-3"
+        }`}
       >
-        {(
-          [
-            { key: "today", label: "Today Snapshot", icon: HeartPulse },
-            { key: "workouts", label: `Workouts (${data.workouts.length})`, icon: Activity },
-            { key: "lifting", label: `Lifting (${liftingWorkouts.length})`, icon: Dumbbell },
-            {
-              key: "sleep",
-              label: `Sleep & HRV (${data.sleepRecords.length})`,
-              icon: MoonStar,
-            },
-          ] as const
-        ).map((item) => {
+        {visibleTabs.map((item) => {
           const Icon = item.icon;
           return (
             <button
@@ -556,10 +650,10 @@ export function TelemetryInspector() {
               role="tab"
               aria-selected={activeTab === item.key}
               onClick={() => setActiveTab(item.key)}
-              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm font-medium transition ${
+              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-md text-sm font-medium transition ${
                 activeTab === item.key
-                  ? "bg-slate-800 text-emerald-300"
-                  : "text-slate-400 hover:text-slate-200"
+                  ? "bg-[var(--bg-surface-muted)] text-emerald-700 dark:text-emerald-300"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               }`}
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
@@ -645,49 +739,63 @@ export function TelemetryInspector() {
 
         {activeTab === "today" && hasAnyData && (
           <section className="space-y-4">
-            <article className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+            <article className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
               <div>
-                <div className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                  Systemic Readiness &amp; Hybrid Load
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  <span>{dict.labels.todayReadiness}</span>
+                  <MetricTooltip copy={dict.tooltips.hybrid_readiness} labels={tooltipLabels} />
                 </div>
                 <div className="mt-1 flex items-baseline gap-2.5">
-                  <span className="text-3xl font-bold text-slate-50">
+                  <span className="text-3xl font-bold tabular-nums text-[var(--text-primary)]">
                     {hybridSnapshot.readiness.score ?? "—"}
                   </span>
-                  <span className="text-xs font-semibold uppercase text-emerald-300">
+                  <span className="text-xs font-semibold uppercase text-emerald-600 dark:text-emerald-300">
                     {hybridSnapshot.readiness.band.replace("_", " ")}
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
                   {hybridSnapshot.overloadAlert.message}
                 </p>
               </div>
               <div className="flex gap-3 text-right text-xs">
-                <div className="rounded-xl bg-slate-950/70 px-3 py-2">
-                  <div className="text-slate-500">EWMA ACWR</div>
-                  <div className="mt-0.5 font-semibold text-slate-100">
+                <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2">
+                  <div className="flex items-center justify-end gap-1 text-[var(--text-muted)]">
+                    <span>EWMA ACWR</span>
+                    <MetricTooltip copy={dict.tooltips.acwr} labels={tooltipLabels} />
+                  </div>
+                  <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
                     {hybridSnapshot.acwrHybrid.acwr ?? "Cold Start (<21d)"}
                   </div>
                 </div>
-                <div className="rounded-xl bg-slate-950/70 px-3 py-2">
-                  <div className="text-slate-500">7d Strain</div>
-                  <div className="mt-0.5 font-semibold text-slate-100">
+                <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2">
+                  <div className="flex items-center justify-end gap-1 text-[var(--text-muted)]">
+                    <span>7d Strain</span>
+                    <MetricTooltip copy={dict.tooltips.trimp} labels={tooltipLabels} />
+                  </div>
+                  <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
                     {hybridSnapshot.weeklyMonotony.weeklyLoad}
                   </div>
                 </div>
               </div>
             </article>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <article className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+            <div
+              className={`grid grid-cols-1 gap-3 ${
+                liftingWorkouts.length > 0 ? "sm:grid-cols-2" : "sm:grid-cols-3"
+              }`}
+            >
+              <article className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-slate-300">Sleep &amp; Stages</span>
-                  <MoonStar className="h-5 w-5 text-sky-400" aria-hidden="true" />
+                  <div className="flex items-center gap-1 text-sm font-medium text-[var(--text-secondary)]">
+                    <span>{dict.labels.sleepAndRhr}</span>
+                    <MetricTooltip copy={dict.tooltips.sleep_duration} labels={tooltipLabels} />
+                  </div>
+                  <MoonStar className="h-5 w-5 text-sky-500 dark:text-sky-400" aria-hidden="true" />
                 </div>
-                <p className="text-2xl font-bold text-slate-50">
+                <p className="text-2xl font-bold tabular-nums text-[var(--text-primary)]">
                   {latestSleep ? formatDuration(latestSleep.total_sleep_sec) : "—"}
                 </p>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-[var(--text-muted)]">
                   {latestSleep
                     ? `${latestSleep.calendar_date} · Score ${latestSleep.sleep_score ?? "—"} (${latestSleep.sleep_quality_qualifier ?? "—"})`
                     : "Upload sleepData.json or monitor .fit"}
@@ -695,152 +803,180 @@ export function TelemetryInspector() {
                 {latestSleep && <SleepStagesBar sleep={latestSleep} />}
               </article>
 
-              <article className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+              <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-slate-300">HRV &amp; Resting HR</span>
-                  <HeartPulse className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+                  <div className="flex items-center gap-1 text-sm font-medium text-[var(--text-secondary)]">
+                    <span>HRV &amp; Resting HR</span>
+                    <MetricTooltip copy={dict.tooltips.resting_hr} labels={tooltipLabels} />
+                  </div>
+                  <HeartPulse className="h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                 </div>
-                <p className="mt-2 text-2xl font-bold text-slate-50">
+                <p className="mt-2 text-2xl font-bold tabular-nums text-[var(--text-primary)]">
                   {latestBio?.hrv_overnight_avg_ms
                     ? `${latestBio.hrv_overnight_avg_ms} ms`
                     : latestBio?.resting_hr_bpm
                       ? `${latestBio.resting_hr_bpm} bpm`
                       : "—"}
                 </p>
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
                   {latestBio
-                    ? `${latestBio.calendar_date} · RHR ${latestBio.resting_hr_bpm ?? "—"} bpm · Status ${latestBio.hrv_status ?? "—"} · BB Wake ${latestBio.body_battery_wake ?? "—"}`
-                    : "Upload UDSFile.json, hrvStatus.json, or .fit"}
+                    ? `${latestBio.calendar_date} · RHR ${latestBio.resting_hr_bpm ?? "—"} bpm · BB Wake ${latestBio.body_battery_wake ?? "—"}`
+                    : "Upload UDSFile.json, hrvStatus.json, or sync Intervals.icu"}
                 </p>
-                {windowSummary.avgHrv_ms !== null && (
-                  <p className="mt-3 text-xs text-emerald-300/90">
-                    {trendWindow}d Avg HRV: {windowSummary.avgHrv_ms} ms · Avg RHR:{" "}
-                    {windowSummary.avgRestingHr_bpm ?? "—"} bpm
+                {(windowSummary.avgHrv_ms !== null || windowSummary.avgRestingHr_bpm !== null) && (
+                  <p className="mt-3 text-xs tabular-nums text-emerald-700 dark:text-emerald-300">
+                    {trendWindow}d Avg RHR: {windowSummary.avgRestingHr_bpm ?? "—"} bpm
+                    {windowSummary.avgHrv_ms !== null ? ` · HRV: ${windowSummary.avgHrv_ms} ms` : ""}
                   </p>
                 )}
               </article>
 
-              <article className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+              <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-slate-300">Latest Workout</span>
-                  <Activity className="h-5 w-5 text-amber-400" aria-hidden="true" />
+                  <div className="flex items-center gap-1 text-sm font-medium text-[var(--text-secondary)]">
+                    <span>Latest Workout</span>
+                    <MetricTooltip copy={dict.tooltips.trimp} labels={tooltipLabels} />
+                  </div>
+                  <Activity className="h-5 w-5 text-amber-500 dark:text-amber-400" aria-hidden="true" />
                 </div>
-                <p className="mt-2 text-2xl font-bold text-slate-50">
+                <p className="mt-2 text-2xl font-bold tabular-nums text-[var(--text-primary)]">
                   {latestWorkout
                     ? latestWorkout.distance_m > 0
                       ? `${(latestWorkout.distance_m / 1000).toFixed(2)} km`
                       : formatDuration(latestWorkout.moving_duration_sec)
                     : "—"}
                 </p>
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
                   {latestWorkout
                     ? `${latestWorkout.sport_category} · ${latestWorkout.local_date} · Avg HR ${latestWorkout.avg_hr_bpm ?? "—"} bpm · TRIMP ${latestWorkout.trimp_banister ?? "—"}`
                     : "Upload a .fit, .tcx, or .gpx workout"}
                 </p>
               </article>
 
-              <article className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-slate-300">Strength Volume Load</span>
-                  <Dumbbell className="h-5 w-5 text-violet-400" aria-hidden="true" />
-                </div>
-                <p className="mt-2 text-2xl font-bold text-slate-50">
-                  {liftingWorkouts[0]
-                    ? `${liftingWorkouts[0].total_volume_load_kg.toLocaleString()} kg`
-                    : "—"}
-                </p>
-                <p className="mt-1 text-xs text-slate-400">
-                  {liftingWorkouts[0]
-                    ? `${liftingWorkouts[0].total_sets} sets · ${liftingWorkouts[0].total_reps} reps`
-                    : "No strength/lifting sets in uploaded files"}
-                </p>
-              </article>
+              {liftingWorkouts.length > 0 && (
+                <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-[var(--text-secondary)]">
+                      Strength Volume Load
+                    </span>
+                    <Dumbbell className="h-5 w-5 text-violet-500 dark:text-violet-400" aria-hidden="true" />
+                  </div>
+                  <p className="mt-2 text-2xl font-bold tabular-nums text-[var(--text-primary)]">
+                    {liftingWorkouts[0]
+                      ? `${liftingWorkouts[0].total_volume_load_kg.toLocaleString()} kg`
+                      : "—"}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">
+                    {liftingWorkouts[0]
+                      ? `${liftingWorkouts[0].total_sets} sets · ${liftingWorkouts[0].total_reps} reps`
+                      : "No strength/lifting sets in uploaded files"}
+                  </p>
+                </article>
+              )}
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <article className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-                <div className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                  Recovery vs. Output Correlation
+              <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  <span>{dict.labels.recoveryCorrelation}</span>
+                  <MetricTooltip copy={dict.tooltips.recovery_correlation} labels={tooltipLabels} />
                 </div>
                 {recoveryCorrelations.hasSufficientSamples ? (
-                  <div className="mt-2 space-y-1 text-xs text-slate-300">
+                  <div className="mt-2 space-y-1 text-xs text-[var(--text-secondary)] tabular-nums">
                     {recoveryCorrelations.pearsonHrvVsEf !== null && (
                       <div>
                         HRV vs. Running EF:{" "}
-                        <strong>r = {recoveryCorrelations.pearsonHrvVsEf}</strong>
+                        <strong className="text-[var(--text-primary)]">
+                          r = {recoveryCorrelations.pearsonHrvVsEf}
+                        </strong>
                       </div>
                     )}
                     {recoveryCorrelations.pearsonSleepVsEf !== null && (
                       <div>
                         Sleep Score vs. EF:{" "}
-                        <strong>r = {recoveryCorrelations.pearsonSleepVsEf}</strong>
+                        <strong className="text-[var(--text-primary)]">
+                          r = {recoveryCorrelations.pearsonSleepVsEf}
+                        </strong>
                       </div>
                     )}
                     {recoveryCorrelations.pearsonSleepDurationVsEf !== null && (
                       <div>
                         Sleep Duration vs. EF:{" "}
-                        <strong>r = {recoveryCorrelations.pearsonSleepDurationVsEf}</strong>
+                        <strong className="text-[var(--text-primary)]">
+                          r = {recoveryCorrelations.pearsonSleepDurationVsEf}
+                        </strong>
                       </div>
                     )}
                     {recoveryCorrelations.pearsonRhrVsEf !== null && (
                       <div>
                         Resting HR vs. EF:{" "}
-                        <strong>r = {recoveryCorrelations.pearsonRhrVsEf}</strong>
+                        <strong className="text-[var(--text-primary)]">
+                          r = {recoveryCorrelations.pearsonRhrVsEf}
+                        </strong>
                       </div>
                     )}
                     {recoveryCorrelations.pearsonBodyBatteryVsEf !== null && (
                       <div>
                         Body Battery vs. EF:{" "}
-                        <strong>r = {recoveryCorrelations.pearsonBodyBatteryVsEf}</strong>
+                        <strong className="text-[var(--text-primary)]">
+                          r = {recoveryCorrelations.pearsonBodyBatteryVsEf}
+                        </strong>
                       </div>
                     )}
                     {recoveryCorrelations.pearsonHrvVsE1rm !== null && (
                       <div>
                         HRV vs. Peak e1RM:{" "}
-                        <strong>r = {recoveryCorrelations.pearsonHrvVsE1rm}</strong>
+                        <strong className="text-[var(--text-primary)]">
+                          r = {recoveryCorrelations.pearsonHrvVsE1rm}
+                        </strong>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <p className="mt-2 text-xs text-slate-400">
+                  <p className="mt-2 text-xs text-[var(--text-muted)]">
                     Paired samples: {recoveryCorrelations.sampleCount}/14 required before computing
                     intra-individual Pearson correlations.
                   </p>
                 )}
               </article>
 
-              <article className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-                <div className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                  4–8 Week Trajectory Forecast
+              <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  <span>{dict.labels.trajectoryForecast}</span>
+                  <MetricTooltip copy={dict.tooltips.trajectory_forecast} labels={tooltipLabels} />
                 </div>
                 {trajectories.runningEfficiencyFactor ||
                 trajectories.runningPaceSecPerKm ||
                 trajectories.liftTrajectories.length > 0 ? (
-                  <div className="mt-2 space-y-1.5 text-xs text-slate-300">
+                  <div className="mt-2 space-y-1.5 text-xs text-[var(--text-secondary)] tabular-nums">
                     {trajectories.runningEfficiencyFactor && (
-                      <div>
-                        Running EF:{" "}
-                        <strong>
+                      <div className="flex items-center gap-1">
+                        <span>Running EF:</span>
+                        <strong className="text-[var(--text-primary)]">
                           {trajectories.runningEfficiencyFactor.latestValue} →{" "}
                           {trajectories.runningEfficiencyFactor.forecasts[0]?.predicted}
-                        </strong>{" "}
-                        m/min/bpm{" "}
-                        <span className="text-slate-400">
+                        </strong>
+                        <span>m/min/bpm</span>
+                        <span className="text-[var(--text-muted)]">
                           ({trajectories.runningEfficiencyFactor.slopePerWeek >= 0 ? "+" : ""}
                           {trajectories.runningEfficiencyFactor.slopePerWeek}/wk)
                         </span>
+                        <MetricTooltip
+                          copy={dict.tooltips.efficiency_factor}
+                          labels={tooltipLabels}
+                        />
                       </div>
                     )}
                     {trajectories.runningPaceSecPerKm && (
                       <div>
                         Running Pace (+28d):{" "}
-                        <strong>
+                        <strong className="text-[var(--text-primary)]">
                           {formatPaceFromSeconds(trajectories.runningPaceSecPerKm.latestValue)} →{" "}
                           {formatPaceFromSeconds(
                             trajectories.runningPaceSecPerKm.forecasts[0]?.predicted ?? null,
                           )}
                         </strong>{" "}
-                        <span className="text-slate-400">
+                        <span className="text-[var(--text-muted)]">
                           ({trajectories.runningPaceSecPerKm.slopePerWeek >= 0 ? "+" : ""}
                           {trajectories.runningPaceSecPerKm.slopePerWeek} s/km/wk)
                         </span>
@@ -849,10 +985,10 @@ export function TelemetryInspector() {
                     {trajectories.liftTrajectories.map((lt) => (
                       <div key={lt.metricKey}>
                         {lt.metricKey.replace("e1rm_", "")}:{" "}
-                        <strong>
+                        <strong className="text-[var(--text-primary)]">
                           {lt.latestValue} → {lt.forecasts[0]?.predicted} kg
                         </strong>{" "}
-                        <span className="text-slate-400">
+                        <span className="text-[var(--text-muted)]">
                           ({lt.slopePerWeek >= 0 ? "+" : ""}
                           {lt.slopePerWeek} kg/wk)
                         </span>
@@ -860,12 +996,31 @@ export function TelemetryInspector() {
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-2 text-xs text-slate-400">
+                  <p className="mt-2 text-xs text-[var(--text-muted)]">
                     At least 5 sessions per modality are required to project OLS 4–8w trajectories.
                   </p>
                 )}
               </article>
             </div>
+
+            <ZoneCalibrationCard
+              calibration={zoneCalibration}
+              isAuthenticatedDb={isAuthenticatedDb}
+              dict={dict}
+              onProfileSaved={(nextMaxHr, nextRestHr) =>
+                setProfileHr({
+                  max_hr_bpm: nextMaxHr,
+                  resting_hr_fallback_bpm: nextRestHr,
+                })
+              }
+            />
+
+            <RunningInsightsCards
+              weeklySummary={weeklyRunning}
+              driftSummary={aerobicDrift}
+              benchmarks={runningBenchmarks}
+              dict={dict}
+            />
           </section>
         )}
 
@@ -1279,31 +1434,28 @@ export function TelemetryInspector() {
 
       <nav
         aria-label="Primary mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-800 bg-slate-950/95 px-2 py-1.5 backdrop-blur sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-2 py-1.5 backdrop-blur sm:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-4 gap-1">
-          {(
-            [
-              { key: "today", label: "Today", icon: HeartPulse },
-              { key: "workouts", label: "Workouts", icon: Activity },
-              { key: "lifting", label: "Lifting", icon: Dumbbell },
-              { key: "sleep", label: "Sleep", icon: MoonStar },
-            ] as const
-          ).map((item) => {
+        <div
+          className={`mx-auto grid max-w-md gap-1 ${
+            visibleTabs.length === 4 ? "grid-cols-4" : "grid-cols-3"
+          }`}
+        >
+          {visibleTabs.map((item) => {
             const Icon = item.icon;
             return (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => setActiveTab(item.key)}
-                className={`flex min-h-11 flex-col items-center justify-center rounded-xl text-xs font-medium ${
+                className={`flex min-h-11 flex-col items-center justify-center rounded-md text-xs font-medium ${
                   activeTab === item.key
-                    ? "text-emerald-400"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 <Icon className="h-5 w-5" aria-hidden="true" />
-                <span className="mt-0.5">{item.label}</span>
+                <span className="mt-0.5 truncate">{item.label.replace(/\s*\(\d+\)$/, "")}</span>
               </button>
             );
           })}
