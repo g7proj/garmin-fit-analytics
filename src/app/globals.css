@@ -44,3 +44,7 @@ body {
   z-index: 10;
   font-family: inherit;
 }
+
+.dark .map-street-dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%);
+}

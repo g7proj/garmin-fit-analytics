@@ -41,14 +41,12 @@ export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
       const tileUrl =
         styleMode === "topo"
           ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
-          : isDarkDom
-            ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-            : "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
+          : "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
       const attribution =
         styleMode === "topo"
           ? "Tiles &copy; Esri &mdash; Esri, USGS, NOAA"
-          : '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; CARTO';
+          : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
       const map = L.map(container, {
         zoomControl: true,
@@ -65,7 +63,7 @@ export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
 
       // Outer casing + inner route stroke for crisp visibility on Street & Topo tiles.
       L.polyline(latLngs, {
-        color: isDarkDom && styleMode !== "topo" ? "#022c22" : "#ffffff",
+        color: isDarkDom && styleMode === "street" ? "#022c22" : "#ffffff",
         weight: 7,
         opacity: 0.85,
         lineCap: "round",
@@ -185,7 +183,9 @@ export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
 
       <div
         ref={mapContainerRef}
-        className="h-72 w-full overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] sm:h-80"
+        className={`h-72 w-full overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] sm:h-80 ${
+          styleMode === "street" ? "map-street-dark" : ""
+        }`}
         role="region"
         aria-label={locale === "it" ? "Mappa percorso GPS" : "Interactive GPS route map"}
       />
