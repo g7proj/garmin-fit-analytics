@@ -46,8 +46,8 @@ export async function GET(): Promise<NextResponse> {
       .select("*")
       .order("started_at", { ascending: false })
       .limit(250),
-    supabase.from("workout_laps").select("*").order("lap_index", { ascending: true }),
-    supabase.from("strength_sets").select("*").order("set_order", { ascending: true }),
+    supabase.from("workout_laps").select("*").order("lap_index", { ascending: true }).limit(5000),
+    supabase.from("strength_sets").select("*").order("set_order", { ascending: true }).limit(5000),
     supabase
       .from("sleep_records")
       .select("*")

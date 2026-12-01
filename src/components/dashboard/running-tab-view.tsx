@@ -532,15 +532,19 @@ export function RunningTabView({
                     {detail.cardiacDriftPct !== null ? `${detail.cardiacDriftPct}%` : "—"}
                   </div>
                   <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                    {detail.cardiacDriftPct === null
-                      ? "< 20m / 1 lap"
-                      : detail.cardiacDriftPct <= 5
-                        ? locale === "it"
-                          ? "Tenuta ottima (<5%)"
-                          : "Coupled (<5%)"
-                        : locale === "it"
-                          ? "Deriva (>5%)"
-                          : "High drift (>5%)"}
+                    {detail.driftStatus === "non_steady"
+                      ? locale === "it"
+                        ? "Ritmo variabile / Test"
+                        : "Non-steady / Test"
+                      : detail.driftStatus === "too_short"
+                        ? "< 30m steady"
+                        : detail.driftStatus === "coupled"
+                          ? locale === "it"
+                            ? "Tenuta ottima (<5%)"
+                            : "Coupled (<5%)"
+                          : locale === "it"
+                            ? "Deriva (>5%)"
+                            : "High drift (>5%)"}
                   </div>
                 </div>
 

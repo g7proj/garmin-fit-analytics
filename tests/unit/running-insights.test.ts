@@ -3,6 +3,7 @@ import {
   buildAerobicDriftSummary,
   buildRunningBenchmarks,
   buildWeeklyRunningSummary,
+  isRunningWorkout,
 } from "@/domain/analytics/running-insights";
 import { PARSER_ENGINE_VERSION, type ParsedWorkoutDto } from "@/domain/ingestion/workout-dto";
 
@@ -135,5 +136,25 @@ describe("Running Insights (Weekly Volume, 80/20 Mix, Aerobic Drift, Benchmarks)
     const benchmarks = buildRunningBenchmarks([]);
     expect(benchmarks.totalRuns).toBe(0);
     expect(benchmarks.longestRunKm).toBeNull();
+
+    // Rejects walking/hiking or slow stroll tracks from running analytics
+    expect(
+      isRunningWorkout({
+        ...makeRunWithLaps("2026-11-10", 4000, 2800, 105, 108),
+        garmin_sport_raw: "walking",
+      }),
+    ).toBe(false);
+    expect(
+      isRunningWorkout({
+        ...makeRunWithLaps("2026-11-10", 4000, 3200, 105, 108), // 1.25 m/s stroll
+        avg_speed_mps: 1.25,
+      }),
+    ).toBe(false);
+    expect(
+      isRunningWorkout({
+        ...makeRunWithLaps("2026-11-10", 4000, 1800, 140, 145),
+        title: "Camminata veloce",
+      }),
+    ).toBe(false);
   });
 });

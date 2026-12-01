@@ -1,3 +1,4 @@
+import { isRunningWorkout } from "@/domain/analytics/running-insights";
 import type { ParsedDailyBiometricDto } from "@/domain/biometrics/biometric-dto";
 import type { ParsedWorkoutDto } from "@/domain/ingestion/workout-dto";
 
@@ -16,16 +17,6 @@ export interface HrZoneCalibrationSummary {
   readonly effectiveRestingHr_bpm: number;
   readonly karvonenZones: readonly HrZoneRange[];
   readonly lthrZones: readonly HrZoneRange[] | null;
-}
-
-const RUNNING_SPORTS = new Set([
-  "running",
-  "trail_running",
-  "treadmill_running",
-]);
-
-function isRunningWorkout(w: ParsedWorkoutDto): boolean {
-  return RUNNING_SPORTS.has(w.sport_category);
 }
 
 export function buildKarvonenZones(

@@ -1,4 +1,5 @@
 import { computeAerobicEfficiencyFactor } from "@/domain/analytics/correlation-forecast";
+import { isRunningWorkout } from "@/domain/analytics/running-insights";
 import type { HrZoneRange } from "@/domain/analytics/zone-calibration";
 import {
   decodeGooglePolyline,
@@ -38,12 +39,19 @@ export interface EnrichedZoneShare {
   readonly sharePct: number;
 }
 
+export type CardiacDriftStatus =
+  | "coupled"
+  | "high_drift"
+  | "non_steady"
+  | "too_short";
+
 export interface SingleRunDetailAnalysis {
   readonly sessionType: RunSessionType;
   readonly efficiencyFactor: number | null;
   readonly ef30dMean: number | null;
   readonly efDeltaPct: number | null;
   readonly cardiacDriftPct: number | null;
+  readonly driftStatus: CardiacDriftStatus;
   readonly pausedDurationSec: number;
   readonly cadenceSpm: number | null;
   readonly strideLength_m: number | null;
@@ -68,12 +76,6 @@ export interface ExtractedRouteGeometry {
   readonly totalTrackDistance_m: number;
   readonly isPrivacyTrimmed: boolean;
 }
-
-const RUNNING_SPORTS = new Set([
-  "running",
-  "trail_running",
-  "treadmill_running",
-]);
 
 function dayDiff(fromDate: string, toDate: string): number {
   const ms = Date.parse(`${toDate}T00:00:00Z`) - Date.parse(`${fromDate}T00:00:00Z`);
@@ -108,41 +110,67 @@ export function classifyRunSessionType(workout: ParsedWorkoutDto): RunSessionTyp
   return "easy_aerobic";
 }
 
-function computeSingleWorkoutDriftPct(workout: ParsedWorkoutDto): number | null {
-  if (workout.moving_duration_sec < 1200 || workout.laps.length < 2) {
-    return null;
+function computeSingleWorkoutDrift(
+  workout: ParsedWorkoutDto,
+): { readonly driftPct: number | null; readonly status: CardiacDriftStatus } {
+  if (workout.moving_duration_sec < 1800 || workout.laps.length < 2) {
+    return { driftPct: null, status: "too_short" };
   }
   const validLaps = workout.laps.filter(
     (l) =>
-      l.duration_sec > 0 &&
+      l.intensity_type !== "warmup" &&
+      l.intensity_type !== "rest" &&
+      l.intensity_type !== "recovery" &&
+      l.intensity_type !== "cooldown" &&
+      l.distance_m >= 400 &&
+      l.duration_sec >= 60 &&
       l.avg_hr_bpm !== null &&
       l.avg_hr_bpm > 60 &&
       l.avg_speed_mps !== null &&
-      l.avg_speed_mps > 0.5,
+      l.avg_speed_mps >= 1.8,
   );
-  if (validLaps.length < 2) return null;
+  if (validLaps.length < 2) {
+    return { driftPct: null, status: "too_short" };
+  }
 
   const mid = Math.floor(validLaps.length / 2);
   const firstHalf = validLaps.slice(0, mid);
   const secondHalf = validLaps.slice(mid);
 
-  const halfEf = (slice: typeof validLaps): number | null => {
+  const halfStats = (
+    slice: typeof validLaps,
+  ): { ef: number; avgSpeed: number } | null => {
     let dur = 0;
     let wSpeed = 0;
     let wHr = 0;
     for (const l of slice) {
-      dur += l.duration_sec;
-      wSpeed += Number(l.avg_speed_mps) * l.duration_sec;
-      wHr += Number(l.avg_hr_bpm) * l.duration_sec;
+      const d = Number(l.duration_sec);
+      dur += d;
+      wSpeed += Number(l.avg_speed_mps) * d;
+      wHr += Number(l.avg_hr_bpm) * d;
     }
     if (dur <= 0 || wHr <= 0) return null;
-    return ((wSpeed / dur) * 60) / (wHr / dur);
+    const avgSpeed = wSpeed / dur;
+    return { ef: (avgSpeed * 60) / (wHr / dur), avgSpeed };
   };
 
-  const ef1 = halfEf(firstHalf);
-  const ef2 = halfEf(secondHalf);
-  if (ef1 === null || ef2 === null || ef1 <= 0) return null;
-  return Math.round(((ef1 - ef2) / ef1) * 1000) / 10;
+  const h1 = halfStats(firstHalf);
+  const h2 = halfStats(secondHalf);
+  if (!h1 || !h2 || h1.ef <= 0 || h1.avgSpeed <= 0) {
+    return { driftPct: null, status: "too_short" };
+  }
+
+  // Reject non-steady sessions (e.g., warmup + 5k PR test, intervals, fartlek).
+  const speedShiftRatio = Math.abs(h2.avgSpeed - h1.avgSpeed) / h1.avgSpeed;
+  if (speedShiftRatio > 0.15) {
+    return { driftPct: null, status: "non_steady" };
+  }
+
+  const driftPct = Math.round(((h1.ef - h2.ef) / h1.ef) * 1000) / 10;
+  return {
+    driftPct,
+    status: driftPct <= 5 ? "coupled" : "high_drift",
+  };
 }
 
 export function analyzeSingleRunDetail(
@@ -157,7 +185,7 @@ export function analyzeSingleRunDetail(
   const peerEfs: number[] = [];
   for (const w of allWorkouts) {
     if (
-      !RUNNING_SPORTS.has(w.sport_category) ||
+      !isRunningWorkout(w) ||
       w.source_file_hash === workout.source_file_hash
     ) {
       continue;
@@ -178,7 +206,7 @@ export function analyzeSingleRunDetail(
       ? Math.round(((ef - ef30dMean) / ef30dMean) * 1000) / 10
       : null;
 
-  const cardiacDriftPct = computeSingleWorkoutDriftPct(workout);
+  const drift = computeSingleWorkoutDrift(workout);
   const pausedDurationSec = Math.max(0, workout.elapsed_duration_sec - workout.moving_duration_sec);
 
   const cadenceSpm =
@@ -296,7 +324,8 @@ export function analyzeSingleRunDetail(
     efficiencyFactor: ef,
     ef30dMean,
     efDeltaPct,
-    cardiacDriftPct,
+    cardiacDriftPct: drift.driftPct,
+    driftStatus: drift.status,
     pausedDurationSec,
     cadenceSpm,
     strideLength_m: workout.avg_stride_length_m,

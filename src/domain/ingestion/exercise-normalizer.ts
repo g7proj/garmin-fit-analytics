@@ -108,6 +108,10 @@ export function mapGarminSportToCategory(
   const sport = (sportRaw ?? "").toLowerCase();
   const sub = (subSportRaw ?? "").toLowerCase();
 
+  if (sport.includes("walk") || sport.includes("hik") || sub.includes("walk") || sub.includes("hik")) {
+    return "other";
+  }
+
   if (sport.includes("run") || sub.includes("treadmill") || sub.includes("trail") || sub.includes("track")) {
     return "running";
   }

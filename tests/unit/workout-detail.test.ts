@@ -231,7 +231,44 @@ describe("Single-Run Detail Analytics & Route Geometry", () => {
     const evenDetail = analyzeSingleRunDetail(evenRun, [], zones);
     expect(evenDetail.splitStrategy).toBe("even_split");
     expect(evenDetail.cardiacDriftPct).toBeNull();
+    expect(evenDetail.driftStatus).toBe("too_short");
     expect(evenDetail.cadenceSpm).toBeNull();
+
+    // Non-steady session (jog first half + all-out 5k PR second half -> >15% speed shift)
+    const nonSteadyTestRun = makeDetailedRun({
+      moving_duration_sec: 2200,
+      laps: [
+        {
+          lap_index: 0,
+          started_at: "2026-11-20T07:00:00.000Z",
+          duration_sec: 900,
+          distance_m: 2000,
+          avg_hr_bpm: 130,
+          max_hr_bpm: 140,
+          avg_speed_mps: 2.22,
+          avg_cadence_spm: 164,
+          avg_power_watts: null,
+          elevation_gain_m: 5,
+          intensity_type: "active",
+        },
+        {
+          lap_index: 1,
+          started_at: "2026-11-20T07:15:00.000Z",
+          duration_sec: 1300,
+          distance_m: 5000,
+          avg_hr_bpm: 148,
+          max_hr_bpm: 175,
+          avg_speed_mps: 3.85,
+          avg_cadence_spm: 182,
+          avg_power_watts: null,
+          elevation_gain_m: 5,
+          intensity_type: "active",
+        },
+      ],
+    });
+    const nonSteadyDetail = analyzeSingleRunDetail(nonSteadyTestRun, [], zones);
+    expect(nonSteadyDetail.cardiacDriftPct).toBeNull();
+    expect(nonSteadyDetail.driftStatus).toBe("non_steady");
   });
 
   it("extracts kilometer markers and applies optional 200m privacy trimming", () => {

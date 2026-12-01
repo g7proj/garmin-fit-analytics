@@ -43,8 +43,34 @@ const RUNNING_SPORTS = new Set([
   "treadmill_running",
 ]);
 
+/**
+ * Strictly identifies true running sessions while excluding walking/hiking
+ * tracks (even if recorded with a trail sub-sport or slow stroll speed < 1.65 m/s).
+ */
+export function isRunningWorkout(w: ParsedWorkoutDto): boolean {
+  if (!RUNNING_SPORTS.has(w.sport_category)) return false;
+  const rawSport = (w.garmin_sport_raw ?? "").toLowerCase();
+  const rawSub = (w.garmin_sub_sport_raw ?? "").toLowerCase();
+  const title = (w.title ?? "").toLowerCase();
+  if (
+    rawSport.includes("walk") ||
+    rawSport.includes("hik") ||
+    rawSub.includes("walk") ||
+    rawSub.includes("hik") ||
+    title.includes("walk") ||
+    title.includes("camminat") ||
+    title.includes("trek")
+  ) {
+    return false;
+  }
+  if (w.avg_speed_mps !== null && w.avg_speed_mps > 0 && w.avg_speed_mps < 1.65) {
+    return false;
+  }
+  return true;
+}
+
 function isRunning(w: ParsedWorkoutDto): boolean {
-  return RUNNING_SPORTS.has(w.sport_category);
+  return isRunningWorkout(w);
 }
 
 function isoWeekMonday(localDate: string): string {
@@ -132,11 +158,16 @@ export function buildAerobicDriftSummary(
   for (const run of runs) {
     const validLaps = run.laps.filter(
       (l) =>
-        l.duration_sec > 0 &&
+        l.intensity_type !== "warmup" &&
+        l.intensity_type !== "rest" &&
+        l.intensity_type !== "recovery" &&
+        l.intensity_type !== "cooldown" &&
+        l.distance_m >= 400 &&
+        l.duration_sec >= 60 &&
         l.avg_hr_bpm !== null &&
         l.avg_hr_bpm > 60 &&
         l.avg_speed_mps !== null &&
-        l.avg_speed_mps > 0.5,
+        l.avg_speed_mps >= 1.8,
     );
     if (validLaps.length < 2) continue;
 
@@ -144,26 +175,33 @@ export function buildAerobicDriftSummary(
     const firstHalf = validLaps.slice(0, midIdx);
     const secondHalf = validLaps.slice(midIdx);
 
-    const avgEf = (slice: typeof validLaps): number | null => {
+    const halfStats = (
+      slice: typeof validLaps,
+    ): { ef: number; avgSpeed: number } | null => {
       let durSum = 0;
       let weightedSpeed = 0;
       let weightedHr = 0;
       for (const l of slice) {
-        durSum += l.duration_sec;
-        weightedSpeed += Number(l.avg_speed_mps) * l.duration_sec;
-        weightedHr += Number(l.avg_hr_bpm) * l.duration_sec;
+        const d = Number(l.duration_sec);
+        durSum += d;
+        weightedSpeed += Number(l.avg_speed_mps) * d;
+        weightedHr += Number(l.avg_hr_bpm) * d;
       }
       if (durSum <= 0 || weightedHr <= 0) return null;
-      const speedMpm = (weightedSpeed / durSum) * 60;
+      const avgSpeed = weightedSpeed / durSum;
       const hr = weightedHr / durSum;
-      return speedMpm / hr;
+      return { ef: (avgSpeed * 60) / hr, avgSpeed };
     };
 
-    const ef1 = avgEf(firstHalf);
-    const ef2 = avgEf(secondHalf);
-    if (ef1 !== null && ef2 !== null && ef1 > 0) {
-      const driftPct = Math.round(((ef1 - ef2) / ef1) * 1000) / 10;
-      drifts.push(driftPct);
+    const h1 = halfStats(firstHalf);
+    const h2 = halfStats(secondHalf);
+    if (h1 && h2 && h1.ef > 0 && h1.avgSpeed > 0) {
+      // Only compute aerobic decoupling on steady-state runs (<= 15% speed shift between halves).
+      const speedShiftRatio = Math.abs(h2.avgSpeed - h1.avgSpeed) / h1.avgSpeed;
+      if (speedShiftRatio <= 0.15) {
+        const driftPct = Math.round(((h1.ef - h2.ef) / h1.ef) * 1000) / 10;
+        drifts.push(driftPct);
+      }
     }
   }
 

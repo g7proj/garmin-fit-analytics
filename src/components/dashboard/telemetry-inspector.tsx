@@ -52,6 +52,7 @@ import {
   buildAerobicDriftSummary,
   buildRunningBenchmarks,
   buildWeeklyRunningSummary,
+  isRunningWorkout,
 } from "@/domain/analytics/running-insights";
 import { buildHrZoneCalibration } from "@/domain/analytics/zone-calibration";
 import type {
@@ -397,7 +398,11 @@ export function TelemetryInspector() {
 
   const latestSleep = data.sleepRecords[0] ?? null;
   const latestBio = data.dailyBiometrics[0] ?? null;
-  const latestWorkout = data.workouts[0] ?? null;
+  const runningWorkouts = useMemo(
+    () => data.workouts.filter(isRunningWorkout),
+    [data.workouts],
+  );
+  const latestWorkout = runningWorkouts[0] ?? data.workouts[0] ?? null;
   const liftingWorkouts = data.workouts.filter((w) => w.strength_sets.length > 0);
 
   const windowSummary = useMemo(
@@ -452,7 +457,7 @@ export function TelemetryInspector() {
       { key: "today" as const, label: dict.tabs.today, icon: HeartPulse },
       {
         key: "workouts" as const,
-        label: `${dict.tabs.running} (${data.workouts.length})`,
+        label: `${dict.tabs.running} (${runningWorkouts.length})`,
         icon: Activity,
       },
       {
@@ -472,7 +477,7 @@ export function TelemetryInspector() {
       ];
     }
     return base;
-  }, [dict.tabs, data.workouts.length, data.sleepRecords.length, liftingWorkouts.length]);
+  }, [dict.tabs, runningWorkouts.length, data.sleepRecords.length, liftingWorkouts.length]);
 
   return (
     <div
@@ -957,7 +962,7 @@ export function TelemetryInspector() {
 
         {activeTab === "workouts" && (
           <RunningTabView
-            workouts={data.workouts}
+            workouts={runningWorkouts}
             calibratedZones={
               zoneCalibration.lthrZones ?? zoneCalibration.karvonenZones
             }

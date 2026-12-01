@@ -9,6 +9,7 @@
  */
 
 import { buildLiftProgressionCurves } from "@/domain/analytics/hybrid-readiness";
+import { isRunningWorkout } from "@/domain/analytics/running-insights";
 import type {
   ParsedDailyBiometricDto,
   ParsedSleepRecordDto,
@@ -133,7 +134,7 @@ export function buildRecoveryCorrelationSummary(
   const e1rmByDate = new Map<string, number>();
 
   for (const w of workouts) {
-    if (w.sport_category === "running") {
+    if (isRunningWorkout(w)) {
       const ef = computeAerobicEfficiencyFactor(w.avg_speed_mps, w.avg_hr_bpm);
       if (ef !== null) {
         const prev = efByDate.get(w.local_date);
@@ -421,7 +422,7 @@ export function buildPerformanceTrajectories(
   const runEfObs: { date: string; value: number }[] = [];
 
   const sortedRuns = workouts
-    .filter((w) => w.sport_category === "running" && w.avg_speed_mps !== null && w.avg_speed_mps > 0)
+    .filter((w) => isRunningWorkout(w) && w.avg_speed_mps !== null && w.avg_speed_mps > 0)
     .sort((a, b) => a.local_date.localeCompare(b.local_date));
 
   for (const run of sortedRuns) {
