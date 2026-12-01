@@ -41,12 +41,12 @@ export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
       const tileUrl =
         styleMode === "topo"
           ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
-          : "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+          : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
 
       const attribution =
         styleMode === "topo"
           ? "Tiles &copy; Esri &mdash; Esri, USGS, NOAA"
-          : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+          : "Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap";
 
       const map = L.map(container, {
         zoomControl: true,
