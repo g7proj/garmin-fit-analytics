@@ -246,6 +246,9 @@ def cmd_sync(args: argparse.Namespace) -> int:
             biometrics_failures += 1
             print(f"Biometrics upload failed: HTTP {up_resp.status_code}", file=sys.stderr)
 
+    rhr_days_found = sum(1 for r in uds_records if "restingHeartRate" in r)
+    sleep_days_found = sum(1 for r in uds_records if "sleepTimeSeconds" in r)
+
     print(
         json.dumps(
             {
@@ -256,6 +259,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 "workoutsSkippedOversize": skipped_oversize,
                 "workoutFailures": workout_failures,
                 "wellnessDaysSent": biometrics_uploaded,
+                "rhrDaysFound": rhr_days_found,
+                "sleepDaysFound": sleep_days_found,
                 "sleepUpserted": sleep_upserted,
                 "dailyBiometricsUpserted": daily_biometrics_upserted,
                 "biometricsFailures": biometrics_failures,

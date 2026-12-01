@@ -776,6 +776,12 @@ export function TelemetryInspector() {
                         <strong>r = {recoveryCorrelations.pearsonSleepVsEf}</strong>
                       </div>
                     )}
+                    {recoveryCorrelations.pearsonSleepDurationVsEf !== null && (
+                      <div>
+                        Sleep Duration vs. EF:{" "}
+                        <strong>r = {recoveryCorrelations.pearsonSleepDurationVsEf}</strong>
+                      </div>
+                    )}
                     {recoveryCorrelations.pearsonRhrVsEf !== null && (
                       <div>
                         Resting HR vs. EF:{" "}

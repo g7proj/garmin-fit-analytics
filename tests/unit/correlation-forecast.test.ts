@@ -215,6 +215,18 @@ describe("Aerobic Efficiency Factor & Pearson Correlation", () => {
     expect(rhrSummary.hasSufficientSamples).toBe(true);
     expect(rhrSummary.pearsonBodyBatteryVsEf).toBeNull();
     expect(rhrSummary.pearsonRhrVsEf).not.toBeNull();
+
+    // Sleep-duration-only quadrant fallback (e.g. Intervals.icu historical sleep without RHR/HRV/score)
+    const durationOnlySleeps = sleeps.slice(0, 14).map((s, idx) => ({
+      ...s,
+      sleep_score: null,
+      avg_overnight_hrv_ms: null,
+      total_sleep_sec: 23_400 + idx * 600,
+    }));
+    const durationSummary = buildRecoveryCorrelationSummary(runs.slice(0, 21), durationOnlySleeps, []);
+    expect(durationSummary.hasSufficientSamples).toBe(true);
+    expect(durationSummary.pearsonSleepVsEf).toBeNull();
+    expect(durationSummary.pearsonSleepDurationVsEf).not.toBeNull();
   });
 });
 

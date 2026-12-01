@@ -85,6 +85,7 @@ export interface PairedRecoveryPoint {
   readonly calendar_date: string;
   readonly hrv_ms: number | null;
   readonly sleep_score: number | null;
+  readonly sleep_duration_hours: number | null;
   readonly resting_hr_bpm: number | null;
   readonly body_battery_wake: number | null;
   readonly efficiency_factor: number | null;
@@ -97,6 +98,7 @@ export interface RecoveryCorrelationSummary {
   readonly hasSufficientSamples: boolean;
   readonly pearsonHrvVsEf: number | null;
   readonly pearsonSleepVsEf: number | null;
+  readonly pearsonSleepDurationVsEf: number | null;
   readonly pearsonRhrVsEf: number | null;
   readonly pearsonBodyBatteryVsEf: number | null;
   readonly pearsonHrvVsE1rm: number | null;
@@ -160,6 +162,10 @@ export function buildRecoveryCorrelationSummary(
       const bio = bioByDate.get(date);
       const hrv = bio?.hrv_overnight_avg_ms ?? sleep?.avg_overnight_hrv_ms ?? null;
       const sleepScore = sleep?.sleep_score ?? null;
+      const sleepDurationHours =
+        sleep && sleep.total_sleep_sec > 0
+          ? Math.round((sleep.total_sleep_sec / 3600) * 100) / 100
+          : null;
       const restingHr = bio?.resting_hr_bpm ?? null;
       const bodyBatteryWake = bio?.body_battery_wake ?? null;
       const ef = efByDate.get(date) ?? null;
@@ -168,6 +174,7 @@ export function buildRecoveryCorrelationSummary(
         calendar_date: date,
         hrv_ms: hrv,
         sleep_score: sleepScore,
+        sleep_duration_hours: sleepDurationHours,
         resting_hr_bpm: restingHr,
         body_battery_wake: bodyBatteryWake,
         efficiency_factor: ef,
@@ -178,6 +185,7 @@ export function buildRecoveryCorrelationSummary(
       (p) =>
         p.hrv_ms !== null ||
         p.sleep_score !== null ||
+        p.sleep_duration_hours !== null ||
         p.resting_hr_bpm !== null ||
         p.body_battery_wake !== null,
     );
@@ -190,6 +198,9 @@ export function buildRecoveryCorrelationSummary(
   );
   const medianRhr = medianOf(
     rawPoints.map((p) => p.resting_hr_bpm).filter((v): v is number => v !== null),
+  );
+  const medianSleepHours = medianOf(
+    rawPoints.map((p) => p.sleep_duration_hours).filter((v): v is number => v !== null),
   );
   const medianEf = medianOf(
     rawPoints.map((p) => p.efficiency_factor).filter((v): v is number => v !== null),
@@ -205,6 +216,8 @@ export function buildRecoveryCorrelationSummary(
         highRecovery = p.body_battery_wake >= medianBb;
       } else if (p.resting_hr_bpm !== null && medianRhr !== null) {
         highRecovery = p.resting_hr_bpm <= medianRhr;
+      } else if (p.sleep_duration_hours !== null && medianSleepHours !== null) {
+        highRecovery = p.sleep_duration_hours >= medianSleepHours;
       }
 
       if (highRecovery !== null) {
@@ -225,6 +238,7 @@ export function buildRecoveryCorrelationSummary(
       hasSufficientSamples: false,
       pearsonHrvVsEf: null,
       pearsonSleepVsEf: null,
+      pearsonSleepDurationVsEf: null,
       pearsonRhrVsEf: null,
       pearsonBodyBatteryVsEf: null,
       pearsonHrvVsE1rm: null,
@@ -239,6 +253,10 @@ export function buildRecoveryCorrelationSummary(
   const sleepEfPairs = points.filter(
     (p): p is PairedRecoveryPoint & { sleep_score: number; efficiency_factor: number } =>
       p.sleep_score !== null && p.efficiency_factor !== null,
+  );
+  const sleepDurationEfPairs = points.filter(
+    (p): p is PairedRecoveryPoint & { sleep_duration_hours: number; efficiency_factor: number } =>
+      p.sleep_duration_hours !== null && p.efficiency_factor !== null,
   );
   const rhrEfPairs = points.filter(
     (p): p is PairedRecoveryPoint & { resting_hr_bpm: number; efficiency_factor: number } =>
@@ -263,6 +281,10 @@ export function buildRecoveryCorrelationSummary(
     pearsonSleepVsEf: computePearsonCorrelation(
       sleepEfPairs.map((p) => p.sleep_score),
       sleepEfPairs.map((p) => p.efficiency_factor),
+    ),
+    pearsonSleepDurationVsEf: computePearsonCorrelation(
+      sleepDurationEfPairs.map((p) => p.sleep_duration_hours),
+      sleepDurationEfPairs.map((p) => p.efficiency_factor),
     ),
     pearsonRhrVsEf: computePearsonCorrelation(
       rhrEfPairs.map((p) => p.resting_hr_bpm),
