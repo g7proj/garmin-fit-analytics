@@ -18,7 +18,9 @@ export type TooltipKey =
   | "zone_calibration"
   | "polarized_mix"
   | "aerobic_decoupling"
-  | "hybrid_readiness";
+  | "hybrid_readiness"
+  | "pacing_strategy"
+  | "session_rpe";
 
 export interface UiDictionary {
   readonly headerSubtitle: string;
@@ -186,6 +188,22 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         action:
           "Use readiness as a daily guardrail alongside how your legs actually feel during warm-up.",
       },
+      pacing_strategy: {
+        title: "Splits & Pacing Strategy",
+        what: "Compares second-half vs. first-half pace and measures lap-to-lap pace regularity (100% - Coefficient of Variation).",
+        howToRead:
+          "Negative split (< -3 s/km): faster 2nd half · Even (-3 to +3 s/km): steady · Positive (> +3 s/km): slowed down. Consistency > 95% = very steady pacing.",
+        action:
+          "Aim for even or slightly negative splits on easy, tempo, and race efforts to avoid early lactate buildup.",
+      },
+      session_rpe: {
+        title: "Session RPE (Perceived Exertion 1–10)",
+        what: "Borg CR10 subjective effort rating recorded after the run, complementing heart rate when heat, hills, or fatigue skew BPM.",
+        howToRead:
+          "Scale: 1–3 (Easy recovery/Z2) · 4–6 (Moderate / Tempo) · 7–8 (Hard threshold / Intervals) · 9–10 (Max race effort).",
+        action:
+          "If an easy pace feels like RPE 6–7, treat it as an early warning of accumulated fatigue.",
+      },
     },
   },
   it: {
@@ -313,6 +331,22 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "Scala: 75–100 (Ottima / Verde) · 50–74 (Media / Aerobico regolare) · < 50 (Bassa / Privilegia recupero).",
         action:
           "Usalo come bussola quotidiana insieme alle sensazioni reali durante il riscaldamento.",
+      },
+      pacing_strategy: {
+        title: "Split & Strategia di Passo",
+        what: "Confronta il passo della seconda metà con la prima metà e misura la regolarità tra i giri (100% - Coefficiente di Variazione).",
+        howToRead:
+          "Negative split (< -3 s/km): 2ª metà più veloce · Costante (-3..+3 s/km) · Positive split (> +3 s/km): calo finale. Regolarità > 95% = passo molto uniforme.",
+        action:
+          "Punta a un passo costante o in leggera progressione (negative split) nei lenti, medi e gare.",
+      },
+      session_rpe: {
+        title: "Fatica Percepita (RPE 1–10)",
+        what: "Valutazione soggettiva dello sforzo (scala Borg 1–10), utilissima quando caldo, dislivello o stanchezza alterano i battiti.",
+        howToRead:
+          "Scala: 1–3 (Facile / Z2) · 4–6 (Moderato / Medio) · 7–8 (Impegnativo / Soglia) · 9–10 (Massimale / Gara).",
+        action:
+          "Se un lento abituale ti sembra da RPE 6–7, è un segnale precoce di fatica accumulata.",
       },
     },
   },

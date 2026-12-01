@@ -100,19 +100,24 @@ describe("Running Insights (Weekly Volume, 80/20 Mix, Aerobic Drift, Benchmarks)
   });
 
   it("computes cardiac drift and running benchmarks accurately", () => {
+    const sundayHalfCadenceRun = {
+      ...makeRunWithLaps("2026-11-22", 5200, 1900, 140, 143), // Sunday + half cadence
+      avg_cadence_spm: 85,
+    };
     const runs = [
-      makeRunWithLaps("2026-11-10", 5200, 1900, 140, 143),
+      sundayHalfCadenceRun,
       makeRunWithLaps("2026-11-15", 10200, 3500, 140, 154),
+      makeRunWithLaps("2026-11-16", 12000, 3900, 138, 150),
     ];
 
     const drift = buildAerobicDriftSummary(runs);
-    expect(drift.sampleCount).toBe(2);
+    expect(drift.sampleCount).toBe(3);
     expect(drift.avgDriftPct).toBeGreaterThan(5);
     expect(drift.isWellCoupled).toBe(false);
 
     const benchmarks = buildRunningBenchmarks(runs);
-    expect(benchmarks.totalRuns).toBe(2);
-    expect(benchmarks.longestRunKm).toBe(10.2);
+    expect(benchmarks.totalRuns).toBe(3);
+    expect(benchmarks.longestRunKm).toBe(12);
     expect(benchmarks.fastest5kPaceSecPerKm).not.toBeNull();
     expect(benchmarks.fastest10kPaceSecPerKm).not.toBeNull();
     expect(benchmarks.avgCadenceSpm).toBe(170);

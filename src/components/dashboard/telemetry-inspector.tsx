@@ -24,6 +24,10 @@ import {
   SleepStagesBar,
 } from "@/components/dashboard/biometrics-charts";
 import { RunningInsightsCards } from "@/components/dashboard/running-insights-cards";
+import {
+  RunningTabView,
+  type RunningWorkoutItem,
+} from "@/components/dashboard/running-tab-view";
 import { buildSampleHybridWeek } from "@/components/dashboard/sample-hybrid-week";
 import {
   type ProfileDefaults,
@@ -59,15 +63,8 @@ import {
   buildAlignedBiometricTrendSeries,
   summarizeBiometricWindow,
 } from "@/domain/biometrics/trends";
-import { decodeGooglePolyline } from "@/domain/ingestion/polyline";
-import type { ParsedWorkoutDto } from "@/domain/ingestion/workout-dto";
 
-interface PreviewWorkout extends ParsedWorkoutDto {
-  readonly id?: string;
-  readonly entryName: string;
-  readonly trimp_banister: number | null;
-  readonly warnings: readonly string[];
-}
+type PreviewWorkout = RunningWorkoutItem;
 
 interface PreviewError {
   readonly entryName: string;
@@ -101,64 +98,6 @@ function formatPaceFromSeconds(secPerKm: number | null): string {
   return `${min}:${String(sec).padStart(2, "0")} /km`;
 }
 
-function formatPacePerKm(speedMps: number | null): string {
-  if (!speedMps || speedMps <= 0) return "—";
-  return formatPaceFromSeconds(1000 / speedMps);
-}
-
-function PolylineSvgPreview({ encoded }: { readonly encoded: string }) {
-  const pathData = useMemo(() => {
-    const coords = decodeGooglePolyline(encoded);
-    if (coords.length < 2) return null;
-
-    let minLat = Infinity;
-    let maxLat = -Infinity;
-    let minLng = Infinity;
-    let maxLng = -Infinity;
-
-    for (const [lat, lng] of coords) {
-      if (lat < minLat) minLat = lat;
-      if (lat > maxLat) maxLat = lat;
-      if (lng < minLng) minLng = lng;
-      if (lng > maxLng) maxLng = lng;
-    }
-
-    const latSpan = Math.max(0.0001, maxLat - minLat);
-    const lngSpan = Math.max(0.0001, maxLng - minLng);
-    const pad = 10;
-    const width = 220;
-    const height = 100;
-
-    const points = coords.map(([lat, lng]) => {
-      const x = pad + ((lng - minLng) / lngSpan) * (width - pad * 2);
-      const y = height - pad - ((lat - minLat) / latSpan) * (height - pad * 2);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    });
-
-    return `M ${points.join(" L ")}`;
-  }, [encoded]);
-
-  if (!pathData) return null;
-
-  return (
-    <svg
-      viewBox="0 0 220 100"
-      className="h-24 w-full rounded-xl border border-slate-800 bg-slate-950/80"
-      role="img"
-      aria-label="Workout GPS route polyline"
-    >
-      <path
-        d={pathData}
-        fill="none"
-        stroke="#10b981"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 export function TelemetryInspector() {
   const [theme, setTheme] = useThemePreference();
   const [locale, setLocale] = useLocalePreference();
@@ -172,7 +111,6 @@ export function TelemetryInspector() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>("today");
   const [trendWindow, setTrendWindow] = useState<7 | 30>(7);
-  const [selectedWorkoutIdx, setSelectedWorkoutIdx] = useState(0);
   const [isAuthenticatedDb, setIsAuthenticatedDb] = useState(false);
   const [profileHr, setProfileHr] = useState<ProfileDefaults>({
     max_hr_bpm: null,
@@ -338,7 +276,6 @@ export function TelemetryInspector() {
         if (failures.length > 0) {
           setData((prev) => ({ ...prev, errors: failures }));
         }
-        setSelectedWorkoutIdx(0);
         setEditingSetKey(null);
         return;
       }
@@ -373,7 +310,6 @@ export function TelemetryInspector() {
 
       const payload = json as PreviewPayload;
       setData(payload);
-      setSelectedWorkoutIdx(0);
       setEditingSetKey(null);
       if (payload.workouts.length > 0) {
         const hasSets = payload.workouts.some((w) => w.strength_sets.length > 0);
@@ -463,7 +399,6 @@ export function TelemetryInspector() {
   const latestBio = data.dailyBiometrics[0] ?? null;
   const latestWorkout = data.workouts[0] ?? null;
   const liftingWorkouts = data.workouts.filter((w) => w.strength_sets.length > 0);
-  const selectedWorkout = data.workouts[selectedWorkoutIdx] ?? latestWorkout;
 
   const windowSummary = useMemo(
     () => summarizeBiometricWindow(data.sleepRecords, data.dailyBiometrics, trendWindow),
@@ -704,32 +639,29 @@ export function TelemetryInspector() {
             onDragOver={onDropZoneDragOver}
             onDragLeave={onDropZoneDragLeave}
             onDrop={onDropZoneDrop}
-            className={`rounded-2xl border border-dashed p-6 text-center transition ${
+            className={`rounded-lg border border-dashed p-6 text-center transition ${
               isDragging
-                ? "border-emerald-400 bg-emerald-500/10"
-                : "border-slate-700 bg-slate-900/40"
+                ? "border-emerald-500 bg-emerald-500/10"
+                : "border-[var(--border-strong)] bg-[var(--bg-surface)]"
             }`}
           >
-            <UploadCloud className="mx-auto h-10 w-10 text-emerald-400" aria-hidden="true" />
-            <h2 className="mt-3 text-base font-semibold text-slate-100">
-              Ready to Inspect Your Garmin Data
+            <UploadCloud className="mx-auto h-10 w-10 text-emerald-500" aria-hidden="true" />
+            <h2 className="mt-3 text-base font-semibold text-[var(--text-primary)]">
+              {dict.emptyTitle}
             </h2>
-            <p className="mx-auto mt-1 max-w-lg text-sm text-slate-400">
-              Click <strong>Import Garmin Files</strong> above or drag &amp; drop{" "}
-              <code>.fit</code>, <code>.tcx</code>, <code>.gpx</code>, <code>.json</code>,{" "}
-              <code>.csv</code>, or <code>.zip</code> exports. Nothing leaves your instance.
+            <p className="mx-auto mt-1 max-w-lg text-sm text-[var(--text-secondary)]">
+              {dict.emptyBody}
             </p>
             <button
               type="button"
               onClick={() => {
                 const sample = buildSampleHybridWeek();
                 setData({ ...sample, errors: [] });
-                setSelectedWorkoutIdx(0);
               }}
-              className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300"
+              className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:border-emerald-500/50"
             >
-              <Sparkles className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-              <span>Load Sample Hybrid Week</span>
+              <Sparkles className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+              <span>{dict.loadSampleWeek}</span>
             </button>
           </section>
         )}
@@ -1024,138 +956,31 @@ export function TelemetryInspector() {
         )}
 
         {activeTab === "workouts" && (
-          <section className="space-y-4">
-            {data.workouts.length === 0 ? (
-              <p className="text-sm text-slate-400">No workouts decoded yet.</p>
-            ) : (
-              <>
-                <div className="flex gap-2 overflow-x-auto pb-1">
-                  {data.workouts.map((w, idx) => (
-                    <button
-                      key={w.source_file_hash}
-                      type="button"
-                      onClick={() => setSelectedWorkoutIdx(idx)}
-                      className={`min-h-11 shrink-0 rounded-xl border px-3.5 py-2 text-left text-xs transition ${
-                        selectedWorkout?.source_file_hash === w.source_file_hash
-                          ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-200"
-                          : "border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
-                      }`}
-                    >
-                      <div className="font-semibold capitalize">
-                        {w.sport_category.replace("_", " ")}
-                      </div>
-                      <div className="text-slate-400">
-                        {w.local_date} · {w.entryName}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-
-                {selectedWorkout && (
-                  <article className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <h2 className="text-lg font-semibold capitalize text-slate-50">
-                          {selectedWorkout.title ??
-                            selectedWorkout.sport_category.replace("_", " ")}
-                        </h2>
-                        <p className="text-xs text-slate-400">
-                          {selectedWorkout.started_at} ({selectedWorkout.timezone_iana}) ·{" "}
-                          {selectedWorkout.source_format.toUpperCase()}
-                        </p>
-                      </div>
-                      <span className="rounded-lg bg-slate-800 px-2.5 py-1 font-mono text-xs text-slate-300">
-                        TRIMP {selectedWorkout.trimp_banister ?? "—"}
-                      </span>
-                    </div>
-
-                    {selectedWorkout.warnings.length > 0 && (
-                      <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                        Warnings: {selectedWorkout.warnings.join(", ")}
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                      <div className="rounded-xl bg-slate-950/70 p-3">
-                        <div className="text-xs text-slate-400">Duration</div>
-                        <div className="mt-1 font-semibold text-slate-100">
-                          {formatDuration(selectedWorkout.moving_duration_sec)}
-                        </div>
-                      </div>
-                      <div className="rounded-xl bg-slate-950/70 p-3">
-                        <div className="text-xs text-slate-400">Distance</div>
-                        <div className="mt-1 font-semibold text-slate-100">
-                          {(selectedWorkout.distance_m / 1000).toFixed(2)} km
-                        </div>
-                      </div>
-                      <div className="rounded-xl bg-slate-950/70 p-3">
-                        <div className="text-xs text-slate-400">Avg Pace</div>
-                        <div className="mt-1 font-semibold text-slate-100">
-                          {formatPacePerKm(selectedWorkout.avg_speed_mps)}
-                        </div>
-                      </div>
-                      <div className="rounded-xl bg-slate-950/70 p-3">
-                        <div className="text-xs text-slate-400">Avg / Max HR</div>
-                        <div className="mt-1 font-semibold text-slate-100">
-                          {selectedWorkout.avg_hr_bpm ?? "—"} /{" "}
-                          {selectedWorkout.max_hr_bpm ?? "—"} bpm
-                        </div>
-                      </div>
-                    </div>
-
-                    {selectedWorkout.route_polyline && (
-                      <PolylineSvgPreview encoded={selectedWorkout.route_polyline} />
-                    )}
-
-                    <div className="grid grid-cols-5 gap-1.5 text-center text-xs">
-                      {(["z1", "z2", "z3", "z4", "z5"] as const).map((zone) => (
-                        <div
-                          key={zone}
-                          className="rounded-lg border border-slate-800 bg-slate-950/70 py-2"
-                        >
-                          <div className="uppercase text-slate-500">{zone}</div>
-                          <div className="mt-0.5 font-medium text-slate-200">
-                            {formatDuration(selectedWorkout.hr_zone_seconds[zone])}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    {selectedWorkout.laps.length > 0 && (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs">
-                          <thead className="border-b border-slate-800 text-slate-400">
-                            <tr>
-                              <th className="py-2 pr-3">Lap</th>
-                              <th className="py-2 pr-3">Dist</th>
-                              <th className="py-2 pr-3">Time</th>
-                              <th className="py-2 pr-3">Pace</th>
-                              <th className="py-2">Avg HR</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-800/60 text-slate-200">
-                            {selectedWorkout.laps.map((lap) => (
-                              <tr key={lap.lap_index}>
-                                <td className="py-2 pr-3">
-                                  #{lap.lap_index + 1} ({lap.intensity_type})
-                                </td>
-                                <td className="py-2 pr-3">{lap.distance_m.toFixed(0)} m</td>
-                                <td className="py-2 pr-3">{formatDuration(lap.duration_sec)}</td>
-                                <td className="py-2 pr-3">
-                                  {formatPacePerKm(lap.avg_speed_mps)}
-                                </td>
-                                <td className="py-2">{lap.avg_hr_bpm ?? "—"}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </article>
-                )}
-              </>
-            )}
-          </section>
+          <RunningTabView
+            workouts={data.workouts}
+            calibratedZones={
+              zoneCalibration.lthrZones ?? zoneCalibration.karvonenZones
+            }
+            isAuthenticatedDb={isAuthenticatedDb}
+            theme={theme}
+            locale={locale}
+            dict={dict}
+            onWorkoutMetadataSaved={(sourceFileHash, patch) => {
+              setData((prev) => ({
+                ...prev,
+                workouts: prev.workouts.map((w) =>
+                  w.source_file_hash === sourceFileHash
+                    ? {
+                        ...w,
+                        title: patch.title,
+                        session_rpe: patch.session_rpe,
+                        notes: patch.notes,
+                      }
+                    : w,
+                ),
+              }));
+            }}
+          />
         )}
 
         {activeTab === "lifting" && (
