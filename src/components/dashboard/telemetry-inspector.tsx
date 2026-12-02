@@ -21,9 +21,9 @@ import {
 import Link from "next/link";
 import { type ChangeEvent, type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BiometricTrendChart,
   SleepStagesBar,
 } from "@/components/dashboard/biometrics-charts";
+import { WellnessTabView } from "@/components/dashboard/wellness-tab-view";
 import { RunningInsightsCards } from "@/components/dashboard/running-insights-cards";
 import {
   RunningTabView,
@@ -1186,112 +1186,15 @@ export function TelemetryInspector() {
         )}
 
         {activeTab === "sleep" && (
-          <section className="space-y-4">
-            {data.sleepRecords.length === 0 && data.dailyBiometrics.length === 0 ? (
-              <p className="text-sm text-slate-400">
-                No sleep or daily biometric records decoded yet.
-              </p>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-                    Biometric Trends ({trendWindow}d Window)
-                  </h2>
-                  <div className="inline-flex rounded-xl border border-slate-800 bg-slate-900 p-1">
-                    {([7, 30] as const).map((days) => (
-                      <button
-                        key={days}
-                        type="button"
-                        onClick={() => setTrendWindow(days)}
-                        className={`min-h-10 rounded-lg px-3 text-xs font-semibold transition ${
-                          trendWindow === days
-                            ? "bg-slate-800 text-emerald-300"
-                            : "text-slate-400 hover:text-slate-200"
-                        }`}
-                      >
-                        {days}d
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <BiometricTrendChart
-                    title="Overnight HRV (rMSSD)"
-                    unit="ms"
-                    points={trendSeries}
-                    accessor={(p) => p.hrv_ms}
-                    strokeColor="#10b981"
-                  />
-                  <BiometricTrendChart
-                    title="Resting Heart Rate"
-                    unit="bpm"
-                    points={trendSeries}
-                    accessor={(p) => p.restingHr_bpm}
-                    strokeColor="#f59e0b"
-                  />
-                  <BiometricTrendChart
-                    title="Sleep Duration"
-                    unit="h"
-                    points={trendSeries}
-                    accessor={(p) => p.sleepHours}
-                    strokeColor="#38bdf8"
-                  />
-                  <BiometricTrendChart
-                    title="Body Battery at Wake"
-                    unit="%"
-                    points={trendSeries}
-                    accessor={(p) => p.bodyBatteryWake}
-                    strokeColor="#a78bfa"
-                  />
-                </div>
-
-                {data.sleepRecords.map((sleep) => (
-                  <article
-                    key={sleep.calendar_date}
-                    className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4"
-                  >
-                    <div className="flex items-baseline justify-between">
-                      <h3 className="text-base font-semibold text-slate-100">
-                        Sleep · {sleep.calendar_date}
-                      </h3>
-                      <span className="text-sm font-semibold text-sky-300">
-                        Score {sleep.sleep_score ?? "—"} ({sleep.sleep_quality_qualifier ?? "—"})
-                      </span>
-                    </div>
-                    <SleepStagesBar sleep={sleep} />
-                    <p className="text-xs text-slate-400">
-                      Total {formatDuration(sleep.total_sleep_sec)}
-                      {sleep.nap_total_sec > 0
-                        ? ` · Naps ${formatDuration(sleep.nap_total_sec)}`
-                        : ""}
-                    </p>
-                  </article>
-                ))}
-
-                {data.dailyBiometrics.map((bio) => (
-                  <article
-                    key={bio.calendar_date}
-                    className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4"
-                  >
-                    <h3 className="text-sm font-semibold text-slate-100">
-                      Daily Biometrics · {bio.calendar_date}
-                    </h3>
-                    <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-slate-300 sm:grid-cols-4">
-                      <div>RHR: {bio.resting_hr_bpm ?? "—"} bpm</div>
-                      <div>HRV: {bio.hrv_overnight_avg_ms ?? "—"} ms</div>
-                      <div>Stress Avg: {bio.stress_avg ?? "—"}</div>
-                      <div>Body Battery Wake: {bio.body_battery_wake ?? "—"}</div>
-                      <div>Steps: {bio.steps_count?.toLocaleString() ?? "—"}</div>
-                      <div>Mass: {bio.body_mass_kg ?? "—"} kg</div>
-                      <div>VO2Max: {bio.vo2max_running ?? "—"}</div>
-                      <div>HRV Status: {bio.hrv_status ?? "—"}</div>
-                    </div>
-                  </article>
-                ))}
-              </>
-            )}
-          </section>
+          <WellnessTabView
+            sleepRecords={data.sleepRecords}
+            dailyBiometrics={data.dailyBiometrics}
+            workouts={data.workouts}
+            trendSeries={trendSeries}
+            trendWindow={trendWindow}
+            onTrendWindowChange={setTrendWindow}
+            dict={dict}
+          />
         )}
       </main>
 

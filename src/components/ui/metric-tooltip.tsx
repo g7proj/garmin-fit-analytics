@@ -11,9 +11,10 @@ interface MetricTooltipProps {
     readonly how: string;
     readonly action: string;
   };
+  readonly align?: "left" | "right";
 }
 
-export function MetricTooltip({ copy, labels }: MetricTooltipProps) {
+export function MetricTooltip({ copy, labels, align = "left" }: MetricTooltipProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const panelId = useId();
@@ -60,7 +61,9 @@ export function MetricTooltip({ copy, labels }: MetricTooltipProps) {
           id={panelId}
           role="dialog"
           aria-label={copy.title}
-          className="fixed inset-x-3 bottom-20 z-50 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3.5 text-left text-xs font-normal normal-case tracking-normal shadow-xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-7 sm:w-80"
+          className={`fixed inset-x-3 bottom-20 z-50 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3.5 text-left text-xs font-normal normal-case tracking-normal shadow-xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-7 sm:w-80 ${
+            align === "right" ? "sm:right-0" : "sm:left-0"
+          }`}
         >
           <div className="flex items-start justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
             <span className="font-semibold text-[var(--text-primary)]">{copy.title}</span>

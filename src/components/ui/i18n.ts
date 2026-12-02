@@ -15,6 +15,25 @@ export type TooltipKey =
   | "recovery_correlation"
   | "resting_hr"
   | "sleep_duration"
+  | "sleep_score"
+  | "sleep_stages"
+  | "sleep_efficiency"
+  | "sleep_debt_7d"
+  | "circadian_consistency"
+  | "restorative_sleep"
+  | "overnight_hrv"
+  | "hrv_status"
+  | "body_battery_wake"
+  | "body_battery_net"
+  | "daily_stress"
+  | "stress_distribution"
+  | "overnight_respiration"
+  | "overnight_spo2"
+  | "restless_moments"
+  | "load_vs_recovery"
+  | "daily_steps"
+  | "body_mass"
+  | "vo2max_running"
   | "zone_calibration"
   | "polarized_mix"
   | "aerobic_decoupling"
@@ -57,6 +76,26 @@ export interface UiDictionary {
     readonly themeSystem: string;
     readonly themeDark: string;
     readonly themeLight: string;
+    readonly biometricTrends: string;
+    readonly overnightHrv: string;
+    readonly restingHeartRate: string;
+    readonly sleepDuration: string;
+    readonly bodyBatteryWake: string;
+    readonly sleepStages: string;
+    readonly dailyBiometrics: string;
+    readonly noWellnessData: string;
+    readonly sleepTargetLabel: string;
+    readonly sleepDebt7d: string;
+    readonly sleepEfficiency: string;
+    readonly restorativeSleep: string;
+    readonly circadianConsistency: string;
+    readonly overnightRespiration: string;
+    readonly loadVsRecovery: string;
+    readonly stressDistribution: string;
+    readonly dailyWellnessLog: string;
+    readonly showMoreDays: string;
+    readonly showAllDays: string;
+    readonly respirationAlertBadge: string;
   };
   readonly tooltips: Record<TooltipKey, MetricTooltipCopy>;
 }
@@ -98,6 +137,26 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
       themeSystem: "Auto",
       themeDark: "Dark",
       themeLight: "Light",
+      biometricTrends: "Biometric Trends",
+      overnightHrv: "Overnight HRV (rMSSD)",
+      restingHeartRate: "Resting Heart Rate",
+      sleepDuration: "Sleep Duration",
+      bodyBatteryWake: "Body Battery at Wake",
+      sleepStages: "Sleep Architecture",
+      dailyBiometrics: "Daily Biometrics",
+      noWellnessData: "No sleep or daily biometric records decoded yet.",
+      sleepTargetLabel: "Sleep Target",
+      sleepDebt7d: "7d Sleep Debt",
+      sleepEfficiency: "Sleep Efficiency",
+      restorativeSleep: "Deep + REM",
+      circadianConsistency: "Circadian Regularity",
+      overnightRespiration: "Overnight Respiration",
+      loadVsRecovery: "Training Load (TRIMP) vs. Next-Morning Recovery",
+      stressDistribution: "Daily Stress Distribution",
+      dailyWellnessLog: "Daily Wellness Log",
+      showMoreDays: "Show 14 more days",
+      showAllDays: "Show all",
+      respirationAlertBadge: "Elevated vs 30d",
     },
     tooltips: {
       acwr: {
@@ -155,6 +214,158 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "Scale: < 6.0h (Poor recovery) · 6.0–6.9h (Sub-optimal) · 7.0–8.5h (Optimal for runners) · > 8.5h (High recovery demand).",
         action:
           "Track 7-day rolling averages rather than a single short night.",
+      },
+      sleep_score: {
+        title: "Sleep Score (0–100)",
+        what: "Composite overnight sleep quality index combining duration, sleep stage balance (Deep/REM), restlessness, and overnight stress.",
+        howToRead:
+          "Scale: 90–100 (Excellent) · 80–89 (Good) · 60–79 (Fair) · < 60 (Poor restorative quality).",
+        action:
+          "If your score stays below 70 for 2–3 nights, prioritize sleep hygiene (consistent bedtime, cool room, no late alcohol) before adding training intensity.",
+      },
+      sleep_stages: {
+        title: "Sleep Architecture (Deep, Light, REM, Awake)",
+        what: "Distribution of nocturnal sleep phases: Deep drives physical tissue repair and growth hormone release; REM consolidates motor memory and neural recovery; Light bridges cycles.",
+        howToRead:
+          "Typical adult targets: Deep ~13–23% (60–110 min) · REM ~20–25% (90–120 min) · Light ~50–60% · Awake < 5–10%.",
+        action:
+          "Low Deep sleep often points to late heavy meals, alcohol, or high evening strain; low REM frequently results from cutting morning sleep short.",
+      },
+      sleep_efficiency: {
+        title: "Sleep Efficiency (%)",
+        what: "Percentage of time in bed actually spent asleep: total_sleep ÷ (total_sleep + awake).",
+        howToRead:
+          "Scale: >= 90% (Compact, restorative sleep) · 85–89% (Normal) · < 85% (Fragmented sleep / frequent awakenings).",
+        action:
+          "If efficiency drops below 85% despite enough hours in bed, look for thermal discomfort, late caffeine, or evening stress.",
+      },
+      sleep_debt_7d: {
+        title: "7-Day Cumulative Sleep Debt",
+        what: "Running sum of (your target sleep − actual sleep) over the last 7 recorded nights.",
+        howToRead:
+          "<= 0h (Surplus / Well-rested) · +0.1h to +3.0h (Mild debt) · > +3.5h (Accumulated sleep debt impairing aerobic & neuromuscular recovery).",
+        action:
+          "Pay down > 3h debt with 2–3 earlier bedtimes or a 20–30 min early-afternoon nap before scheduling key threshold sessions.",
+      },
+      circadian_consistency: {
+        title: "Circadian Regularity (Bedtime / Wake SD)",
+        what: "Circular standard deviation (in minutes) of your bedtime and wake time over the last 14 nights, measuring social jetlag.",
+        howToRead:
+          "Scale: < 30 min (Consistent rhythm) · 30–60 min (Moderate drift) · > 60 min (Irregular schedule / social jetlag).",
+        action:
+          "Anchor your wake-up time within a ±30 min window even on weekends to stabilize HRV and boost Deep/REM efficiency.",
+      },
+      restorative_sleep: {
+        title: "Restorative Sleep Share (Deep + REM %)",
+        what: "Combined percentage of total sleep spent in Deep (slow-wave) and REM stages.",
+        howToRead:
+          "Scale: >= 40% (Strong restorative ratio) · 30–39% (Average) · < 30% (Light-heavy sleep).",
+        action:
+          "During heavy running or lifting blocks, aim for >= 35–40% Deep+REM by avoiding late-night screens and alcohol.",
+      },
+      overnight_hrv: {
+        title: "Overnight HRV (rMSSD)",
+        what: "Root Mean Square of Successive Differences (in ms) between heartbeats during sleep, reflecting parasympathetic (rest-and-digest) nervous system tone.",
+        howToRead:
+          "Highly individual (often 30–100+ ms). Compare your 7-day average against your personal baseline band rather than other athletes.",
+        action:
+          "A drop > 10–15% below your normal band for 2+ days signals systemic fatigue or oncoming illness: keep sessions easy in Z1–Z2.",
+      },
+      hrv_status: {
+        title: "HRV Status",
+        what: "Categorical summary comparing your 7-day rolling overnight HRV against your personal 3–9 week baseline range.",
+        howToRead:
+          "BALANCED (Inside personal baseline: adapting well) · UNBALANCED (Outside normal range) · LOW / POOR (Sustained parasympathetic suppression).",
+        action:
+          "Green light for quality workouts when BALANCED; reduce intensity and add recovery sleep if status shifts to UNBALANCED or LOW.",
+      },
+      body_battery_wake: {
+        title: "Body Battery at Wake (0–100%)",
+        what: "Garmin's energy reserve estimate upon waking, calculated from overnight HRV recharge, sleep quality, and prior-day physiological stress.",
+        howToRead:
+          "Scale: 80–100 (Fully recharged) · 60–79 (Moderate reserve) · 40–59 (Incomplete recovery) · < 40 (Depleted).",
+        action:
+          "Schedule key threshold or interval runs on mornings >= 75; if waking < 50 repeatedly, trim volume or take a full rest day.",
+      },
+      body_battery_net: {
+        title: "Net Body Battery Balance (Charged − Drained)",
+        what: "Difference between energy recharged and energy expended over the calendar day.",
+        howToRead:
+          "Positive (+): net energy surplus · Near 0: equilibrium · Negative (−): net daily energy deficit.",
+        action:
+          "Several consecutive negative days warn that training + life stress exceed recovery capacity.",
+      },
+      daily_stress: {
+        title: "Average Daily Stress (0–100)",
+        what: "All-day autonomic stress score derived from beat-to-beat HRV outside of active workouts (excludes exercise periods).",
+        howToRead:
+          "Scale: 0–25 (Rest / Parasympathetic) · 26–50 (Low stress) · 51–75 (Medium stress) · 76–100 (High sympathetic activation).",
+        action:
+          "Elevated non-training stress (> 40 avg) competes directly with workout recovery; factor life stress into your weekly training load.",
+      },
+      stress_distribution: {
+        title: "Daily Stress Time Distribution",
+        what: "Breakdown of non-workout time spent in Rest, Low, Medium, and High physiological stress zones.",
+        howToRead:
+          "Aim for a large Rest + Low share (> 70–80%). Prolonged Medium/High stress (> 25%) drains Body Battery even on rest days.",
+        action:
+          "Use short breathing breaks or an easy walk if Medium/High stress dominates your workday.",
+      },
+      overnight_respiration: {
+        title: "Overnight Respiration Rate (brpm)",
+        what: "Average breaths per minute recorded during sleep.",
+        howToRead:
+          "Normal adult range: 12–18 brpm. Watch your personal 30d baseline: a +1.5 to +2.0 brpm spike is an early systemic stress or illness signal.",
+        action:
+          "If respiration rises >= +1.5 brpm above your 30d average, keep training strictly Z1–Z2 or rest until it normalizes.",
+      },
+      overnight_spo2: {
+        title: "Overnight Blood Oxygen (SpO2 %)",
+        what: "Average peripheral capillary oxygen saturation measured overnight.",
+        howToRead:
+          "Scale (sea level): 95–100% (Normal) · 92–94% (Mildly low / altitude / watch fit) · < 92% (Low; verify sensor fit).",
+        action:
+          "Watch multi-day drops at stable altitude rather than single-night sensor artifacts.",
+      },
+      restless_moments: {
+        title: "Restless Moments",
+        what: "Count of brief movement/arousal episodes detected during sleep.",
+        howToRead:
+          "Lower is calmer (typically 0–6). Spikes often mirror late intense exercise, alcohol, or high room temperature.",
+        action:
+          "Pair with Sleep Efficiency to judge whether awakenings fragmented your recovery.",
+      },
+      load_vs_recovery: {
+        title: "Daily TRIMP Load vs. Next-Morning Recovery",
+        what: "Overlays day d total workout TRIMP (bars) against day d+1 morning HRV or Resting HR (line) to show how your body absorbs hard sessions.",
+        howToRead:
+          "A sharp HRV dip (or RHR spike) the morning after a high-TRIMP day is a normal acute response; prolonged suppression signals incomplete recovery.",
+        action:
+          "Avoid stacking another high-TRIMP session until next-morning HRV rebounds toward your baseline band.",
+      },
+      daily_steps: {
+        title: "Daily Steps (NEAT Activity)",
+        what: "Total daily steps capturing non-exercise activity thermogenesis (NEAT) alongside running volume.",
+        howToRead:
+          "Scale: < 5,000 (Sedentary) · 7,000–10,000 (Active baseline) · > 12,000 (High daily movement / run days).",
+        action:
+          "On recovery days, light walking (6,000–8,000 steps) aids circulation without adding musculoskeletal load; avoid long hours on your feet before key races.",
+      },
+      body_mass: {
+        title: "Body Mass (kg)",
+        what: "Recorded morning body weight used to contextualize relative running economy, hydration shifts, and fueling adequacy.",
+        howToRead:
+          "Short-term swings of ±0.5–1.5 kg are usually glycogen and water fluctuations, not tissue change. Evaluate 7–14 day moving averages.",
+        action:
+          "Watch for sudden post-long-run drops (> 2% body mass) as a sign of under-hydration, and fuel adequately around hard training blocks.",
+      },
+      vo2max_running: {
+        title: "Estimated Running VO2max",
+        what: "Maximum rate of oxygen uptake (mL/kg/min) estimated from the relationship between running pace and heart rate on outdoor runs.",
+        howToRead:
+          "Scale (general runners): 35–44 (Fair/Base) · 45–52 (Good) · 53–60 (Superior) · > 60 (Competitive). Heat and hills can temporarily depress estimates.",
+        action:
+          "Track multi-month trends rather than single-run fluctuations; combine consistent Z2 volume with 1 weekly VO2max/threshold stimulus to raise it.",
       },
       zone_calibration: {
         title: "Heart Rate Zone Calibration",
@@ -242,6 +453,26 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
       themeSystem: "Auto",
       themeDark: "Scuro",
       themeLight: "Chiaro",
+      biometricTrends: "Trend Biometrici",
+      overnightHrv: "HRV Notturna (rMSSD)",
+      restingHeartRate: "FC a Riposo (RHR)",
+      sleepDuration: "Durata del Sonno",
+      bodyBatteryWake: "Body Battery al Risveglio",
+      sleepStages: "Architettura del Sonno",
+      dailyBiometrics: "Biometria Giornaliera",
+      noWellnessData: "Nessun dato di sonno o biometria giornaliera ancora caricato.",
+      sleepTargetLabel: "Target Sonno",
+      sleepDebt7d: "Debito Sonno 7g",
+      sleepEfficiency: "Efficienza Sonno",
+      restorativeSleep: "Profondo + REM",
+      circadianConsistency: "Regolarità Circadiana",
+      overnightRespiration: "Respirazione Notturna",
+      loadVsRecovery: "Carico (TRIMP) vs. Recupero Mattina Dopo",
+      stressDistribution: "Distribuzione Stress Giornaliero",
+      dailyWellnessLog: "Diario Wellness Giornaliero",
+      showMoreDays: "Mostra altri 14 giorni",
+      showAllDays: "Mostra tutto",
+      respirationAlertBadge: "In rialzo vs 30g",
     },
     tooltips: {
       acwr: {
@@ -299,6 +530,158 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "Scala: < 6.0h (Insufficiente) · 6.0–6.9h (Discreto / Sotto media) · 7.0–8.5h (Ottimale per chi corre) · > 8.5h (Alto bisogno di recupero).",
         action:
           "Valuta la media settimanale più che una singola notte corta.",
+      },
+      sleep_score: {
+        title: "Punteggio Sonno (Sleep Score 0–100)",
+        what: "Indice sintetico della qualità del sonno notturno basato su durata, equilibrio delle fasi (Profondo/REM), agitazione e stress notturno.",
+        howToRead:
+          "Scala: 90–100 (Eccellente) · 80–89 (Buono) · 60–79 (Discreto) · < 60 (Recupero insufficiente).",
+        action:
+          "Se resta sotto 70 per 2–3 notti consecutive, cura l'igiene del sonno (orari regolari, stanza fresca, stop alcol la sera) prima di aggiungere lavori intensi.",
+      },
+      sleep_stages: {
+        title: "Fasi del Sonno (Profondo, Leggero, REM, Sveglio)",
+        what: "Ripartizione della notte: il sonno Profondo guida il recupero muscolare e ormonale; il REM consolida memoria motoria e sistema nervoso; il Leggero collega i cicli.",
+        howToRead:
+          "Riferimenti tipici: Profondo ~13–23% (60–110 min) · REM ~20–25% (90–120 min) · Leggero ~50–60% · Sveglio < 5–10%.",
+        action:
+          "Poco sonno Profondo indica spesso pasti pesanti tardi, alcol o allenamenti serali intensi; poco REM deriva spesso da sveglie troppo anticipate.",
+      },
+      sleep_efficiency: {
+        title: "Efficienza del Sonno (%)",
+        what: "Percentuale del tempo a letto effettivamente trascorsa dormendo: sonno_totale ÷ (sonno_totale + veglia).",
+        howToRead:
+          "Scala: >= 90% (Sonno compatto e continuo) · 85–89% (Normale) · < 85% (Sonno frammentato / molti risvegli).",
+        action:
+          "Se scende sotto l'85% pur andando a letto presto, controlla temperatura della stanza, caffeina tardiva o stress serale.",
+      },
+      sleep_debt_7d: {
+        title: "Debito di Sonno Cumulativo (7 giorni)",
+        what: "Somma su 7 notti della differenza tra il tuo target di sonno e le ore effettivamente dormite.",
+        howToRead:
+          "<= 0h (Surplus / Ben riposato) · +0.1h..+3.0h (Debito lieve) · > +3.5h (Debito accumulato che frena il recupero aerobico e muscolare).",
+        action:
+          "Riduci un debito > 3h anticipando l'orario di sonno per 2–3 sere o inserendo un pisolino di 20–30 min prima dei lavori chiave.",
+      },
+      circadian_consistency: {
+        title: "Regolarità Circadiana (DS Orari Sonno/Sveglia)",
+        what: "Deviazione standard circolare (in minuti) degli orari di addormentamento e risveglio nelle ultime 14 notti (misura il social jetlag).",
+        howToRead:
+          "Scala: < 30 min (Ritmo regolare) · 30–60 min (Variabilità moderata) · > 60 min (Orari irregolari / social jetlag).",
+        action:
+          "Mantieni l'ora della sveglia entro ±30 min anche nel weekend per stabilizzare HRV e aumentare sonno Profondo/REM.",
+      },
+      restorative_sleep: {
+        title: "Quota Sonno Riparatore (Profondo + REM %)",
+        what: "Percentuale combinata del sonno totale trascorsa nelle fasi Profondo e REM.",
+        howToRead:
+          "Scala: >= 40% (Ottima quota ristoratrice) · 30–39% (Nella media) · < 30% (Prevalenza di sonno leggero).",
+        action:
+          "Nei blocchi di carico intenso punta a >= 35–40% evitando schermi e alcol nelle 2 ore prima di dormire.",
+      },
+      overnight_hrv: {
+        title: "HRV Notturna (rMSSD)",
+        what: "Variabilità della frequenza cardiaca tra battiti consecutivi durante il sonno (in ms): misura il tono del sistema nervoso parasimpatico (recupero).",
+        howToRead:
+          "Valore strettamente individuale (spesso 30–100+ ms). Confronta la media 7g con la tua fascia basale personale, non con altri atleti.",
+        action:
+          "Un calo > 10–15% sotto la tua fascia per 2+ giorni indica fatica sistemica o malessere in arrivo: mantieni le uscite facili in Z1–Z2.",
+      },
+      hrv_status: {
+        title: "Stato HRV",
+        what: "Classificazione della media HRV degli ultimi 7 giorni rispetto alla tua fascia basale personale delle ultime settimane.",
+        howToRead:
+          "BALANCED (Nella fascia: buon adattamento) · UNBALANCED (Fuori fascia) · LOW / POOR (Soppressione parasimpatica prolungata).",
+        action:
+          "Via libera ai lavori di qualità quando è BALANCED; riduci l'intensità e aggiungi ore di sonno se scende su UNBALANCED o LOW.",
+      },
+      body_battery_wake: {
+        title: "Body Battery al Risveglio (0–100%)",
+        what: "Stima Garmin della riserva energetica al mattino, combinando ricarica HRV notturna, qualità del sonno e stress del giorno precedente.",
+        howToRead:
+          "Scala: 80–100 (Piena ricarica) · 60–79 (Riserva buona) · 40–59 (Recupero parziale) · < 40 (Esaurito).",
+        action:
+          "Programma i lavori chiave (soglia/ripetute) con risveglio >= 75; se resti spesso sotto 50, taglia il volume o inserisci un giorno di riposo.",
+      },
+      body_battery_net: {
+        title: "Bilancio Body Battery (Ricarica − Consumo)",
+        what: "Differenza tra energia ricaricata ed energia consumata nell'arco della giornata.",
+        howToRead:
+          "Positivo (+): surplus energetico · Vicino a 0: equilibrio · Negativo (−): consumo superiore alla ricarica.",
+        action:
+          "Più giorni consecutivi in negativo indicano che carico sportivo e stress quotidiano superano la capacità di recupero.",
+      },
+      daily_stress: {
+        title: "Stress Medio Giornaliero (0–100)",
+        what: "Livello medio di attivazione autonomica lungo la giornata ricavato dall'HRV battito-battito al di fuori degli allenamenti.",
+        howToRead:
+          "Scala: 0–25 (Riposo / Parasimpatico) · 26–50 (Stress basso) · 51–75 (Stress medio) · 76–100 (Stress elevato).",
+        action:
+          "Uno stress extra-allenamento alto (> 40 di media) consuma le stesse risorse del recupero sportivo: adegua il carico settimanale di conseguenza.",
+      },
+      stress_distribution: {
+        title: "Distribuzione Temporale dello Stress",
+        what: "Ripartizione delle ore extra-allenamento tra Riposo, Stress Basso, Medio e Alto.",
+        howToRead:
+          "Punta a oltre il 70–80% tra Riposo e Basso. Oltre il 25% in Medio/Alto consuma Body Battery anche nei giorni senza corsa.",
+        action:
+          "Inserisci brevi pause di respirazione o una camminata leggera se la quota Medio/Alto domina la giornata lavorativa.",
+      },
+      overnight_respiration: {
+        title: "Frequenza Respiratoria Notturna (brpm)",
+        what: "Media degli atti respiratori al minuto rilevati durante il sonno.",
+        howToRead:
+          "Range adulto tipico: 12–18 brpm. Confronta con la tua media 30g: un aumento di +1.5 / +2.0 brpm è spesso il primo segnale di malessere o fatica.",
+        action:
+          "Se sale >= +1.5 brpm sopra la media 30g, limita le uscite a Z1–Z2 o riposa finché non rientra.",
+      },
+      overnight_spo2: {
+        title: "Saturazione Ossigeno Notturna (SpO2 %)",
+        what: "Percentuale media di ossigenazione del sangue misurata dal sensore durante il sonno.",
+        howToRead:
+          "Scala (livello del mare): 95–100% (Normale) · 92–94% (Lieve calo / quota / orologio lento) · < 92% (Bassa; verifica aderenza cinturino).",
+        action:
+          "Valuta eventuali cali su più notti consecutive a parità di altitudine, ignorando singoli artefatti del sensore.",
+      },
+      restless_moments: {
+        title: "Momenti di Irrequietezza",
+        what: "Numero di brevi episodi di movimento o microrisvegli rilevati durante la notte.",
+        howToRead:
+          "Valori bassi (0–6) indicano sonno tranquillo. Picchi improvvisi seguono spesso allenamenti serali intensi, alcol o caldo in stanza.",
+        action:
+          "Leggilo insieme all'Efficienza del Sonno per capire quanto i microrisvegli abbiano frammentato il riposo.",
+      },
+      load_vs_recovery: {
+        title: "Carico TRIMP vs. Recupero del Mattino Dopo",
+        what: "Affianca il TRIMP totale dei workout del giorno d (barre) a HRV o RHR del mattino successivo d+1 (linea) per vedere come assorbi i lavori.",
+        howToRead:
+          "Un calo temporaneo di HRV (o rialzo di RHR) dopo un giorno ad alto TRIMP è fisiologico; una mancata risalita nei giorni seguenti indica recupero incompleto.",
+        action:
+          "Evita di sovrapporre un altro lavoro intenso finché l'HRV mattutina non risale verso la tua fascia basale.",
+      },
+      daily_steps: {
+        title: "Passi Giornalieri (Attività NEAT)",
+        what: "Conteggio totale dei passi che misura il movimento quotidiano extra-allenamento oltre ai chilometri di corsa.",
+        howToRead:
+          "Scala: < 5.000 (Sedentario) · 7.000–10.000 (Base attiva) · > 12.000 (Giornata molto attiva / con corsa).",
+        action:
+          "Nei giorni di recupero una camminata leggera (6.000–8.000 passi) favorisce la circolazione; evita troppe ore in piedi prima di gare o lunghi.",
+      },
+      body_mass: {
+        title: "Peso Corporeo (kg)",
+        what: "Massa corporea registrata al mattino, utile per contestualizzare economia di corsa, idratazione e bilancio energetico.",
+        howToRead:
+          "Oscillazioni di ±0,5–1,5 kg da un giorno all'altro dipendono quasi sempre da glicogeno e liquidi. Valuta solo la media mobile 7–14 giorni.",
+        action:
+          "Cali bruschi dopo un lungo (> 2% del peso) segnalano disidratazione: cura reintegro idrico e carboidrati nei blocchi di carico.",
+      },
+      vo2max_running: {
+        title: "VO2max Stimato (Corsa)",
+        what: "Massimo consumo di ossigeno (mL/kg/min) stimato dal rapporto tra velocità di corsa e frequenza cardiaca nelle uscite outdoor.",
+        howToRead:
+          "Scala (runner amatori): 35–44 (Base) · 45–52 (Buono) · 53–60 (Ottimo) · > 60 (Avanzato). Caldo e salite possono abbassare temporaneamente la stima.",
+        action:
+          "Guarda il trend su più mesi anziché la singola uscita: alterna base aerobica costante in Z2 a 1 richiamo settimanale di soglia/VO2max.",
       },
       zone_calibration: {
         title: "Calibrazione Zone Cardiache",
