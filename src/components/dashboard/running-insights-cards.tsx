@@ -69,7 +69,7 @@ export function RunningInsightsCards({
                       {wk.distanceKm}
                     </span>
                     <div
-                      className="w-full rounded-t-sm bg-emerald-500/80 dark:bg-emerald-500/70"
+                      className="w-full rounded-t-sm bg-indigo-600/85 dark:bg-indigo-400/80"
                       style={{ height: `${heightPct}%` }}
                     />
                     <span className="text-[10px] tabular-nums text-[var(--text-muted)]">

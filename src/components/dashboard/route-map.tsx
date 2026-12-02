@@ -63,7 +63,7 @@ export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
 
       // Outer casing + inner route stroke for crisp visibility on Street & Topo tiles.
       L.polyline(latLngs, {
-        color: isDarkDom && styleMode === "street" ? "#022c22" : "#ffffff",
+        color: isDarkDom && styleMode === "street" ? "#1e1b4b" : "#ffffff",
         weight: 7,
         opacity: 0.85,
         lineCap: "round",
@@ -71,7 +71,7 @@ export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
       }).addTo(map);
 
       const routeLine = L.polyline(latLngs, {
-        color: "#10b981",
+        color: "#6366f1",
         weight: 4,
         opacity: 1,
         lineCap: "round",
@@ -107,7 +107,7 @@ export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
           if (m.km % step !== 0 && m.km !== geometry.kmMarkers.length) continue;
           const icon = L.divIcon({
             className: "",
-            html: `<div style="display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:4px;background:#0f172a;color:#f8fafc;border:1.5px solid #10b981;font-size:10px;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,0.4);">${m.km}</div>`,
+            html: `<div style="display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:4px;background:#0f172a;color:#f8fafc;border:1.5px solid #6366f1;font-size:10px;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,0.4);">${m.km}</div>`,
             iconSize: [20, 20],
             iconAnchor: [10, 10],
           });
@@ -158,7 +158,7 @@ export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
             onClick={() => setShowKmMarkers((prev) => !prev)}
             className={`inline-flex min-h-9 items-center gap-1 rounded-md border px-2.5 font-medium transition ${
               showKmMarkers
-                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                ? "border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
                 : "border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-muted)]"
             }`}
           >

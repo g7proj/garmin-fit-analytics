@@ -260,7 +260,7 @@ export function RunningTabView({
                 onClick={() => setPeriodFilter(p)}
                 className={`min-h-8 rounded-md border px-2.5 font-medium transition ${
                   periodFilter === p
-                    ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                    ? "border-indigo-500/50 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
                     : "border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-muted)]"
                 }`}
               >
@@ -305,7 +305,7 @@ export function RunningTabView({
                 onClick={() => setSelectedHash(w.source_file_hash)}
                 className={`min-h-14 w-60 shrink-0 rounded-lg border p-3 text-left text-xs transition lg:w-full ${
                   isSelected
-                    ? "border-emerald-500/60 bg-emerald-500/10"
+                    ? "border-indigo-500/60 bg-indigo-500/10"
                     : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
                 }`}
               >
@@ -451,7 +451,7 @@ export function RunningTabView({
                       type="button"
                       disabled={savingJournal}
                       onClick={() => void saveJournal(selectedWorkout)}
-                      className="inline-flex min-h-9 items-center gap-1 rounded-md bg-emerald-600 px-3 font-semibold text-white dark:bg-emerald-500 dark:text-slate-950"
+                      className="inline-flex min-h-9 items-center gap-1 rounded-md bg-indigo-600 px-3 font-semibold text-white hover:bg-indigo-500"
                     >
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{locale === "it" ? "Salva" : "Save"}</span>
@@ -717,7 +717,7 @@ export function RunningTabView({
                               <div className="h-2.5 w-full overflow-hidden rounded-sm bg-[var(--bg-surface-muted)]">
                                 <div
                                   className={
-                                    sp.isBestLap ? "h-full bg-amber-500" : "h-full bg-emerald-500/80"
+                                    sp.isBestLap ? "h-full bg-amber-500" : "h-full bg-indigo-500/85"
                                   }
                                   style={{ width: `${speedRatio}%` }}
                                 />

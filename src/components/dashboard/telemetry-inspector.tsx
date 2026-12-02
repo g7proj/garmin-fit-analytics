@@ -491,7 +491,7 @@ export function TelemetryInspector() {
     >
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div className="min-w-0 flex-1">
-          <div className="inline-flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+          <div className="inline-flex items-center gap-2 rounded-sm border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:text-indigo-300">
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
               {isAuthenticatedDb
@@ -523,7 +523,7 @@ export function TelemetryInspector() {
             <button
               type="button"
               onClick={() => void handleSignOut()}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-sm font-medium text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-200"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-3.5 py-2.5 text-sm font-medium text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-200"
             >
               <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{dict.signOut}</span>
@@ -595,7 +595,7 @@ export function TelemetryInspector() {
               onClick={() => setActiveTab(item.key)}
               className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-md text-sm font-medium transition ${
                 activeTab === item.key
-                  ? "bg-[var(--bg-surface-muted)] text-emerald-700 dark:text-emerald-300"
+                  ? "bg-indigo-600/10 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
                   : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               }`}
             >
@@ -653,7 +653,7 @@ export function TelemetryInspector() {
           >
             <div className="flex items-center gap-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-sm text-[var(--text-secondary)]">
               <Loader2
-                className="h-4 w-4 animate-spin text-emerald-500"
+                className="h-4 w-4 animate-spin text-indigo-600 dark:text-indigo-400"
                 aria-hidden="true"
               />
               <span>
@@ -1313,7 +1313,7 @@ export function TelemetryInspector() {
                 onClick={() => setActiveTab(item.key)}
                 className={`flex min-h-11 flex-col items-center justify-center rounded-md text-xs font-medium ${
                   activeTab === item.key
-                    ? "text-emerald-600 dark:text-emerald-400"
+                    ? "text-indigo-600 dark:text-indigo-400"
                     : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 }`}
               >

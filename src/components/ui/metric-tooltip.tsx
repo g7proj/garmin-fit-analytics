@@ -50,7 +50,7 @@ export function MetricTooltip({ copy, labels }: MetricTooltipProps) {
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--text-muted)] transition hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--text-muted)] transition hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
       >
         <Info className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
@@ -83,7 +83,7 @@ export function MetricTooltip({ copy, labels }: MetricTooltipProps) {
               {copy.howToRead}
             </div>
             <div className="rounded-md bg-[var(--bg-surface-muted)] p-2 text-[var(--text-primary)]">
-              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+              <span className="font-semibold text-indigo-600 dark:text-indigo-400">
                 {labels.action}:{" "}
               </span>
               {copy.action}

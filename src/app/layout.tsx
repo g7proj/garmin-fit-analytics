@@ -22,7 +22,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
-    { media: "(prefers-color-scheme: dark)", color: "#090d16" },
+    { media: "(prefers-color-scheme: dark)", color: "#020617" },
   ],
 };
 
@@ -38,7 +38,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)] selection:bg-emerald-500/30">
+      <body className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)] selection:bg-indigo-500/30">
         <ServiceWorkerRegister />
         {children}
       </body>

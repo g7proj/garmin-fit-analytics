@@ -139,7 +139,7 @@ export function ZoneCalibrationCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <SlidersHorizontal
-            className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+            className="h-4 w-4 text-indigo-600 dark:text-indigo-400"
             aria-hidden="true"
           />
           <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
@@ -202,7 +202,7 @@ export function ZoneCalibrationCard({
             key={z.zone}
             className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-1 py-2"
           >
-            <div className="font-semibold text-emerald-600 dark:text-emerald-400">{z.zone}</div>
+            <div className="font-semibold text-indigo-600 dark:text-indigo-400">{z.zone}</div>
             <div className="mt-0.5 truncate text-[10px] text-[var(--text-muted)]">{z.label}</div>
             <div className="mt-1 font-mono text-[11px] font-medium tabular-nums text-[var(--text-primary)]">
               {z.minHr_bpm}–{z.maxHr_bpm}
@@ -238,7 +238,7 @@ export function ZoneCalibrationCard({
           type="button"
           onClick={() => void handleSaveProfile()}
           disabled={saveState === "saving"}
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-emerald-600 px-3.5 font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-60 dark:bg-emerald-500 dark:text-slate-950"
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-indigo-600 px-3.5 font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
         >
           {saveState === "saved" && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
           <span>
