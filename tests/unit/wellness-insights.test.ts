@@ -224,5 +224,100 @@ describe("Wellness & Sleep Insights Domain", () => {
     expect(day28?.next_calendar_date).toBe("2026-11-29");
     expect(day28?.next_day_hrv_ms).toBe(58);
     expect(day28?.next_day_rhr_bpm).toBe(50);
+
+    // Fallback to sleep HRV when bio is absent + null trimp handling
+    const sleepFallback = buildLoadRecoverySeries(
+      [{ local_date: "2026-11-27", trimp_banister: null }],
+      [
+        makeSleepRecord("2026-11-27"),
+        makeSleepRecord("2026-11-28", { avg_overnight_hrv_ms: 74 }),
+      ],
+      [],
+      7,
+    );
+    const day27 = sleepFallback.find((p) => p.calendar_date === "2026-11-27");
+    expect(day27?.trimp_load).toBe(0);
+    expect(day27?.next_day_hrv_ms).toBe(74);
+    expect(day27?.next_day_rhr_bpm).toBeNull();
+  });
+
+  it("handles empty inputs, circadian moderate/irregular/identical, invalid timezones, and insufficient baseline samples", () => {
+    const emptyKpis = summarizeWellnessKpis([], [], 7);
+    expect(emptyKpis.hrv_avg_ms).toBeNull();
+    expect(emptyKpis.hrv_delta_vs_30d_pct).toBeNull();
+    expect(emptyKpis.rhr_avg_bpm).toBeNull();
+    expect(emptyKpis.rhr_delta_vs_30d_bpm).toBeNull();
+    expect(emptyKpis.sleep_debt_7d_sec).toBeNull();
+    expect(emptyKpis.respiration_delta_brpm).toBeNull();
+    expect(emptyKpis.respiration_alert).toBe(false);
+    expect(emptyKpis.circadian.status).toBe("insufficient");
+
+    // Moderate circadian (~45m SD)
+    const moderate = computeCircadianConsistency(
+      [
+        makeSleepRecord("2026-11-24", {
+          sleep_start_at: "2026-11-23T22:00:00.000Z",
+          sleep_end_at: "2026-11-24T06:00:00.000Z",
+        }),
+        makeSleepRecord("2026-11-25", {
+          sleep_start_at: "2026-11-24T23:30:00.000Z",
+          sleep_end_at: "2026-11-25T07:30:00.000Z",
+        }),
+        makeSleepRecord("2026-11-26", {
+          sleep_start_at: "2026-11-25T22:00:00.000Z",
+          sleep_end_at: "2026-11-26T06:00:00.000Z",
+        }),
+        makeSleepRecord("2026-11-27", {
+          sleep_start_at: "2026-11-26T23:30:00.000Z",
+          sleep_end_at: "2026-11-27T07:30:00.000Z",
+        }),
+      ],
+      14,
+    );
+    expect(moderate.status).toBe("moderate");
+
+    // Irregular circadian (> 60m SD) + invalid timezone fallback + identical times (0 SD)
+    const irregular = computeCircadianConsistency(
+      [
+        makeSleepRecord("2026-11-24", {
+          sleep_start_at: "2026-11-23T21:00:00.000Z",
+          sleep_end_at: "2026-11-24T05:00:00.000Z",
+          timezone_iana: "Invalid/Zone",
+        }),
+        makeSleepRecord("2026-11-25", {
+          sleep_start_at: "2026-11-25T01:00:00.000Z",
+          sleep_end_at: "2026-11-25T09:00:00.000Z",
+          timezone_iana: "",
+        }),
+        makeSleepRecord("2026-11-26", {
+          sleep_start_at: "2026-11-25T21:00:00.000Z",
+          sleep_end_at: "2026-11-26T05:00:00.000Z",
+        }),
+        makeSleepRecord("2026-11-27", {
+          sleep_start_at: "2026-11-27T01:00:00.000Z",
+          sleep_end_at: "2026-11-27T09:00:00.000Z",
+        }),
+      ],
+      14,
+    );
+    expect(irregular.status).toBe("irregular");
+
+    const identical = computeCircadianConsistency(
+      [
+        makeSleepRecord("2026-11-25"),
+        makeSleepRecord("2026-11-26"),
+        makeSleepRecord("2026-11-27"),
+      ],
+      14,
+    );
+    expect(identical.bedtime_sd_min).toBe(0);
+    expect(identical.status).toBe("consistent");
+
+    // Baseline band fallback from sleep records & insufficient (< 5)
+    const sleepOnly = ["2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29"].map(
+      (d, idx) => makeSleepRecord(d, { avg_overnight_hrv_ms: 60 + idx * 4 }),
+    );
+    expect(computeHrvBaselineBand(sleepOnly, [])?.source).toBe("rolling_30d");
+    expect(computeHrvBaselineBand(sleepOnly.slice(0, 3), [])).toBeNull();
   });
 });
