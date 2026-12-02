@@ -7,6 +7,7 @@ import {
   Dumbbell,
   FileWarning,
   HeartPulse,
+  Loader2,
   LogIn,
   LogOut,
   MoonStar,
@@ -113,6 +114,7 @@ export function TelemetryInspector() {
   const [activeTab, setActiveTab] = useState<TabKey>("today");
   const [trendWindow, setTrendWindow] = useState<7 | 30>(7);
   const [isAuthenticatedDb, setIsAuthenticatedDb] = useState(false);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [profileHr, setProfileHr] = useState<ProfileDefaults>({
     max_hr_bpm: null,
     resting_hr_fallback_bpm: null,
@@ -193,6 +195,8 @@ export function TelemetryInspector() {
         }
       } catch {
         // Local preview mode remains available if dashboard API is unreachable.
+      } finally {
+        if (active) setIsInitialLoading(false);
       }
     }
     void loadAuthenticatedDashboard();
@@ -536,12 +540,14 @@ export function TelemetryInspector() {
 
           <label
             htmlFor="garmin-file-upload"
-            className={`relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-md bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 dark:bg-emerald-500 dark:text-slate-950 ${
+            className={`relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] ${
               isUploading ? "pointer-events-none opacity-60" : ""
             }`}
           >
             <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{isUploading ? dict.decoding : dict.importFiles}</span>
+            <span className="hidden sm:inline">
+              {isUploading ? dict.decoding : dict.importFiles}
+            </span>
             <input
               id="garmin-file-upload"
               ref={fileInputRef}
@@ -639,7 +645,35 @@ export function TelemetryInspector() {
           </section>
         )}
 
-        {!hasAnyData && (
+        {isInitialLoading && !hasAnyData && (
+          <section
+            aria-busy="true"
+            aria-label="Loading dashboard telemetry"
+            className="space-y-4"
+          >
+            <div className="flex items-center gap-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-sm text-[var(--text-secondary)]">
+              <Loader2
+                className="h-4 w-4 animate-spin text-emerald-500"
+                aria-hidden="true"
+              />
+              <span>
+                {locale === "it"
+                  ? "Caricamento allenamenti e biometria..."
+                  : "Loading workouts & biometrics..."}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {[0, 1, 2].map((idx) => (
+                <div
+                  key={idx}
+                  className="h-28 animate-pulse rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {!isInitialLoading && !hasAnyData && (
           <section
             onDragOver={onDropZoneDragOver}
             onDragLeave={onDropZoneDragLeave}
