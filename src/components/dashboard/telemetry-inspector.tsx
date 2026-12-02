@@ -4,6 +4,7 @@ import {
   Activity,
   AlertTriangle,
   Check,
+  Database,
   Dumbbell,
   FileWarning,
   HeartPulse,
@@ -23,13 +24,19 @@ import { type ChangeEvent, type DragEvent, useEffect, useMemo, useRef, useState 
 import {
   SleepStagesBar,
 } from "@/components/dashboard/biometrics-charts";
-import { WellnessTabView } from "@/components/dashboard/wellness-tab-view";
+import {
+  BodyCompositionCard,
+  CorrelationDivergingBars,
+  DailyActionBriefBanner,
+} from "@/components/dashboard/overview-widgets";
 import { RunningInsightsCards } from "@/components/dashboard/running-insights-cards";
 import {
   RunningTabView,
   type RunningWorkoutItem,
 } from "@/components/dashboard/running-tab-view";
 import { buildSampleHybridWeek } from "@/components/dashboard/sample-hybrid-week";
+import { SyncCoverageModal } from "@/components/dashboard/sync-coverage-modal";
+import { WellnessTabView } from "@/components/dashboard/wellness-tab-view";
 import {
   type ProfileDefaults,
   ZoneCalibrationCard,
@@ -50,6 +57,11 @@ import {
   buildHybridAnalyticsSnapshot,
 } from "@/domain/analytics/hybrid-readiness";
 import {
+  buildBodyCompositionSummary,
+  buildDailyActionBrief,
+} from "@/domain/analytics/overview-insights";
+import { predictRaceTimes } from "@/domain/analytics/running-advanced";
+import {
   buildAerobicDriftSummary,
   buildRunningBenchmarks,
   buildWeeklyRunningSummary,
@@ -65,6 +77,7 @@ import {
   buildAlignedBiometricTrendSeries,
   summarizeBiometricWindow,
 } from "@/domain/biometrics/trends";
+import { summarizeWellnessKpis } from "@/domain/biometrics/wellness-insights";
 
 type PreviewWorkout = RunningWorkoutItem;
 
@@ -126,6 +139,7 @@ export function TelemetryInspector() {
   const [editSlug, setEditSlug] = useState("");
   const [editReps, setEditReps] = useState("");
   const [editWeight, setEditWeight] = useState("");
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [data, setData] = useState<PreviewPayload>({
     workouts: [],
     sleepRecords: [],
@@ -455,6 +469,27 @@ export function TelemetryInspector() {
     () => buildRunningBenchmarks(data.workouts),
     [data.workouts],
   );
+  const wellnessKpis7d = useMemo(
+    () => summarizeWellnessKpis(data.sleepRecords, data.dailyBiometrics, 7),
+    [data.sleepRecords, data.dailyBiometrics],
+  );
+  const dailyActionBrief = useMemo(
+    () =>
+      buildDailyActionBrief(
+        hybridSnapshot.readiness,
+        hybridSnapshot.acwrHybrid,
+        wellnessKpis7d,
+      ),
+    [hybridSnapshot.readiness, hybridSnapshot.acwrHybrid, wellnessKpis7d],
+  );
+  const bodyComposition = useMemo(
+    () => buildBodyCompositionSummary(data.dailyBiometrics, 30),
+    [data.dailyBiometrics],
+  );
+  const racePredictions = useMemo(
+    () => predictRaceTimes(runningBenchmarks, latestBio?.vo2max_running ?? null),
+    [runningBenchmarks, latestBio?.vo2max_running],
+  );
 
   const visibleTabs = useMemo(() => {
     const base = [
@@ -560,6 +595,18 @@ export function TelemetryInspector() {
               aria-label="Upload Garmin export files"
             />
           </label>
+
+          {hasAnyData && (
+            <button
+              type="button"
+              onClick={() => setSyncModalOpen(true)}
+              aria-label={dict.labels.syncAndExportBtn}
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            >
+              <Database className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">{dict.labels.syncAndExportBtn}</span>
+            </button>
+          )}
 
           {hasAnyData && !isAuthenticatedDb && (
             <button
@@ -724,6 +771,7 @@ export function TelemetryInspector() {
                 <p className="mt-1 text-xs text-[var(--text-muted)]">
                   {hybridSnapshot.overloadAlert.message}
                 </p>
+                <DailyActionBriefBanner brief={dailyActionBrief} locale={locale} />
               </div>
               <div className="flex gap-3 text-right text-xs">
                 <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2">
@@ -850,56 +898,7 @@ export function TelemetryInspector() {
                   <MetricTooltip copy={dict.tooltips.recovery_correlation} labels={tooltipLabels} />
                 </div>
                 {recoveryCorrelations.hasSufficientSamples ? (
-                  <div className="mt-2 space-y-1 text-xs text-[var(--text-secondary)] tabular-nums">
-                    {recoveryCorrelations.pearsonHrvVsEf !== null && (
-                      <div>
-                        HRV vs. Running EF:{" "}
-                        <strong className="text-[var(--text-primary)]">
-                          r = {recoveryCorrelations.pearsonHrvVsEf}
-                        </strong>
-                      </div>
-                    )}
-                    {recoveryCorrelations.pearsonSleepVsEf !== null && (
-                      <div>
-                        Sleep Score vs. EF:{" "}
-                        <strong className="text-[var(--text-primary)]">
-                          r = {recoveryCorrelations.pearsonSleepVsEf}
-                        </strong>
-                      </div>
-                    )}
-                    {recoveryCorrelations.pearsonSleepDurationVsEf !== null && (
-                      <div>
-                        Sleep Duration vs. EF:{" "}
-                        <strong className="text-[var(--text-primary)]">
-                          r = {recoveryCorrelations.pearsonSleepDurationVsEf}
-                        </strong>
-                      </div>
-                    )}
-                    {recoveryCorrelations.pearsonRhrVsEf !== null && (
-                      <div>
-                        Resting HR vs. EF:{" "}
-                        <strong className="text-[var(--text-primary)]">
-                          r = {recoveryCorrelations.pearsonRhrVsEf}
-                        </strong>
-                      </div>
-                    )}
-                    {recoveryCorrelations.pearsonBodyBatteryVsEf !== null && (
-                      <div>
-                        Body Battery vs. EF:{" "}
-                        <strong className="text-[var(--text-primary)]">
-                          r = {recoveryCorrelations.pearsonBodyBatteryVsEf}
-                        </strong>
-                      </div>
-                    )}
-                    {recoveryCorrelations.pearsonHrvVsE1rm !== null && (
-                      <div>
-                        HRV vs. Peak e1RM:{" "}
-                        <strong className="text-[var(--text-primary)]">
-                          r = {recoveryCorrelations.pearsonHrvVsE1rm}
-                        </strong>
-                      </div>
-                    )}
-                  </div>
+                  <CorrelationDivergingBars summary={recoveryCorrelations} locale={locale} />
                 ) : (
                   <p className="mt-2 text-xs text-[var(--text-muted)]">
                     Paired samples: {recoveryCorrelations.sampleCount}/14 required before computing
@@ -989,7 +988,15 @@ export function TelemetryInspector() {
               weeklySummary={weeklyRunning}
               driftSummary={aerobicDrift}
               benchmarks={runningBenchmarks}
+              racePredictions={racePredictions}
+              locale={locale}
               dict={dict}
+            />
+
+            <BodyCompositionCard
+              summary={bodyComposition}
+              dict={dict}
+              locale={locale}
             />
           </section>
         )}
@@ -1227,6 +1234,15 @@ export function TelemetryInspector() {
           })}
         </div>
       </nav>
+      <SyncCoverageModal
+        open={syncModalOpen}
+        onClose={() => setSyncModalOpen(false)}
+        workouts={data.workouts}
+        sleepRecords={data.sleepRecords}
+        dailyBiometrics={data.dailyBiometrics}
+        locale={locale}
+        dict={dict}
+      />
     </div>
   );
 }

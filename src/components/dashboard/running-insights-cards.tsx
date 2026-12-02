@@ -1,8 +1,9 @@
 "use client";
 
-import { Activity, Award, Flame } from "lucide-react";
-import type { UiDictionary } from "@/components/ui/i18n";
+import { Activity, Award, Flame, Timer } from "lucide-react";
+import type { Locale, UiDictionary } from "@/components/ui/i18n";
 import { MetricTooltip } from "@/components/ui/metric-tooltip";
+import type { RacePredictionsSummary } from "@/domain/analytics/running-advanced";
 import type {
   AerobicDriftSummary,
   RunningBenchmarks,
@@ -17,10 +18,20 @@ function formatPace(secPerKm: number | null): string {
   return `${mins}:${String(secs).padStart(2, "0")} /km`;
 }
 
+function formatRaceDuration(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.round(sec % 60);
+  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
 interface RunningInsightsCardsProps {
   readonly weeklySummary: WeeklyRunningSummary;
   readonly driftSummary: AerobicDriftSummary;
   readonly benchmarks: RunningBenchmarks;
+  readonly racePredictions?: RacePredictionsSummary | null | undefined;
+  readonly locale?: Locale | undefined;
   readonly dict: UiDictionary;
 }
 
@@ -28,6 +39,8 @@ export function RunningInsightsCards({
   weeklySummary,
   driftSummary,
   benchmarks,
+  racePredictions,
+  locale = "en",
   dict,
 }: RunningInsightsCardsProps) {
   const tooltipLabels = {
@@ -184,6 +197,59 @@ export function RunningInsightsCards({
           </div>
         </article>
       </div>
+
+      {racePredictions && (
+        <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 md:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Timer className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                {dict.labels.racePredictionsTitle}
+              </h3>
+              <MetricTooltip copy={dict.tooltips.race_predictions} labels={tooltipLabels} />
+            </div>
+            <span className="text-[11px] text-[var(--text-muted)]">
+              {racePredictions.source === "5k_benchmark"
+                ? "5K"
+                : racePredictions.source === "10k_benchmark"
+                  ? "10K"
+                  : "VO2max"}
+            </span>
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+            {racePredictions.predictions.map((pred) => (
+              <div key={pred.distanceLabel} className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
+                <div className="text-[var(--text-muted)]">{pred.distanceLabel}</div>
+                <div className="mt-0.5 text-base font-bold tabular-nums text-[var(--text-primary)]">
+                  {formatRaceDuration(pred.predictedTimeSec)}
+                </div>
+                <div className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
+                  {formatPace(pred.predictedPaceSecPerKm)}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--border-subtle)] pt-2.5 text-xs tabular-nums text-[var(--text-secondary)]">
+            <span className="font-semibold text-[var(--text-primary)]">
+              {dict.labels.trainingPacesLabel}:
+            </span>
+            <span>
+              {locale === "it" ? "Lento" : "Easy"}:{" "}
+              <strong>{formatPace(racePredictions.trainingPaces.easyPaceSecPerKm)}</strong>
+            </span>
+            <span>
+              {locale === "it" ? "Medio" : "Tempo"}:{" "}
+              <strong>{formatPace(racePredictions.trainingPaces.tempoPaceSecPerKm)}</strong>
+            </span>
+            <span>
+              {locale === "it" ? "Soglia" : "Threshold"}:{" "}
+              <strong>{formatPace(racePredictions.trainingPaces.thresholdPaceSecPerKm)}</strong>
+            </span>
+          </div>
+        </article>
+      )}
     </div>
   );
 }

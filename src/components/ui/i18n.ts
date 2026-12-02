@@ -39,7 +39,10 @@ export type TooltipKey =
   | "aerobic_decoupling"
   | "hybrid_readiness"
   | "pacing_strategy"
-  | "session_rpe";
+  | "session_rpe"
+  | "grade_adjusted_pace"
+  | "race_predictions"
+  | "body_composition";
 
 export interface UiDictionary {
   readonly headerSubtitle: string;
@@ -96,6 +99,18 @@ export interface UiDictionary {
     readonly showMoreDays: string;
     readonly showAllDays: string;
     readonly respirationAlertBadge: string;
+    readonly bodyCompositionTitle: string;
+    readonly racePredictionsTitle: string;
+    readonly trainingPacesLabel: string;
+    readonly runComparisonTitle: string;
+    readonly runBaselineLabel: string;
+    readonly runTargetLabel: string;
+    readonly syncAndExportBtn: string;
+    readonly syncModalTitle: string;
+    readonly coverageHeatmapTitle: string;
+    readonly exportCsvBtn: string;
+    readonly exportJsonBtn: string;
+    readonly privacySafeExportNote: string;
   };
   readonly tooltips: Record<TooltipKey, MetricTooltipCopy>;
 }
@@ -157,6 +172,19 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
       showMoreDays: "Show 14 more days",
       showAllDays: "Show all",
       respirationAlertBadge: "Elevated vs 30d",
+      bodyCompositionTitle: "Body Mass & Active Energy",
+      racePredictionsTitle: "Race Time Predictions (Riegel)",
+      trainingPacesLabel: "Training Paces",
+      runComparisonTitle: "Compare Two Runs",
+      runBaselineLabel: "Baseline (Run A)",
+      runTargetLabel: "Compare (Run B)",
+      syncAndExportBtn: "Sync & Export",
+      syncModalTitle: "Sync Status & Privacy-Safe Export",
+      coverageHeatmapTitle: "84-Day Telemetry Coverage",
+      exportCsvBtn: "Export Daily CSV",
+      exportJsonBtn: "Export Aggregate JSON",
+      privacySafeExportNote:
+        "Exports exclude GPS polylines, start/end coordinates, and personal notes.",
     },
     tooltips: {
       acwr: {
@@ -415,6 +443,30 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         action:
           "If an easy pace feels like RPE 6–7, treat it as an early warning of accumulated fatigue.",
       },
+      grade_adjusted_pace: {
+        title: "Grade Adjusted Pace (GAP)",
+        what: "Estimates the equivalent flat-ground pace for hilly runs using Minetti's metabolic energy-cost model for uphill and downhill grade.",
+        howToRead:
+          "On hilly routes, GAP is faster than raw pace and lets you compare Aerobic Efficiency Factor (GAP EF) fairly against flat sessions.",
+        action:
+          "Use GAP rather than raw pace to judge effort consistency on rolling terrain.",
+      },
+      race_predictions: {
+        title: "Race Time Predictions & Training Paces",
+        what: "Projects equivalent finish times across 5K, 10K, Half Marathon, and Marathon using Riegel's power-law (exponent 1.06) from your fastest 5k/10k benchmark or VO2max.",
+        howToRead:
+          "Assumes consistent endurance volume for longer distances; Marathon projections require dedicated long-run conditioning.",
+        action:
+          "Use the derived Easy, Tempo, and Threshold paces as guardrails alongside your calibrated HR zones.",
+      },
+      body_composition: {
+        title: "Body Mass & Active Energy (7d vs 14d)",
+        what: "Tracks morning body mass using 7-day vs. 14-day rolling averages alongside 7-day average active kilocalories.",
+        howToRead:
+          "Daily ±0.5–1.5 kg shifts are usually glycogen/water. Compare the 7d mean against 14d to see true direction.",
+        action:
+          "Avoid steep deficits during heavy running blocks; keep active energy and sleep aligned.",
+      },
     },
   },
   it: {
@@ -473,6 +525,19 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
       showMoreDays: "Mostra altri 14 giorni",
       showAllDays: "Mostra tutto",
       respirationAlertBadge: "In rialzo vs 30g",
+      bodyCompositionTitle: "Peso Corporeo & Energia Attiva",
+      racePredictionsTitle: "Stima Tempi Gara (Riegel)",
+      trainingPacesLabel: "Ritmi Allenamento",
+      runComparisonTitle: "Confronto Diretto tra Due Corse",
+      runBaselineLabel: "Riferimento (Corsa A)",
+      runTargetLabel: "Confronto (Corsa B)",
+      syncAndExportBtn: "Sync & Export",
+      syncModalTitle: "Stato Sync & Export Sicuro",
+      coverageHeatmapTitle: "Copertura Dati Ultimi 84 Giorni",
+      exportCsvBtn: "Esporta CSV Giornaliero",
+      exportJsonBtn: "Esporta JSON Aggregato",
+      privacySafeExportNote:
+        "Gli export escludono tracce GPS, coordinate di partenza/arrivo e note personali.",
     },
     tooltips: {
       acwr: {
@@ -730,6 +795,30 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "Scala: 1–3 (Facile / Z2) · 4–6 (Moderato / Medio) · 7–8 (Impegnativo / Soglia) · 9–10 (Massimale / Gara).",
         action:
           "Se un lento abituale ti sembra da RPE 6–7, è un segnale precoce di fatica accumulata.",
+      },
+      grade_adjusted_pace: {
+        title: "Passo Regolato per Dislivello (GAP)",
+        what: "Stima il passo equivalente in piano sulle uscite con dislivello applicando il modello metabolico di Minetti per salita e discesa.",
+        howToRead:
+          "Sui percorsi collinari il GAP è più veloce del passo grezzo e rende confrontabile l'Efficiency Factor (GAP EF) con le uscite in piano.",
+        action:
+          "Usa il GAP al posto del passo puro per valutare la tenuta aerobica sui percorsi mossi.",
+      },
+      race_predictions: {
+        title: "Stima Tempi Gara & Ritmi Allenamento",
+        what: "Proietta i tempi equivalenti su 5K, 10K, Mezza e Maratona con la formula di Riegel (esponente 1.06) dal tuo miglior 5k/10k o dal VO2max.",
+        howToRead:
+          "Le stime su Mezza e Maratona presuppongono un volume aerobico e lunghi adeguati alla distanza.",
+        action:
+          "Usa i ritmi Lento, Medio e Soglia come riferimento pratico insieme alle zone FC calibrate.",
+      },
+      body_composition: {
+        title: "Peso Corporeo & Energia Attiva (7g vs 14g)",
+        what: "Monitora la massa corporea confrontando la media mobile 7 giorni con quella a 14 giorni insieme alle kcal attive medie.",
+        howToRead:
+          "Oscillazioni giornaliere di ±0.5–1.5 kg dipendono da liquidi e glicogeno; confronta la media 7g vs 14g per il trend reale.",
+        action:
+          "Evita deficit calorici severi nei blocchi di carico intenso per non compromettere recupero e HRV.",
       },
     },
   },

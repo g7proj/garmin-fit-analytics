@@ -14,6 +14,11 @@ import { MetricTooltip } from "@/components/ui/metric-tooltip";
 import type { ThemePreference } from "@/components/ui/theme-language-controls";
 import { computeAerobicEfficiencyFactor } from "@/domain/analytics/correlation-forecast";
 import {
+  compareTwoRuns,
+  computeGapEfficiencyFactor,
+  computeGradeAdjustedPaceSecPerKm,
+} from "@/domain/analytics/running-advanced";
+import {
   analyzeSingleRunDetail,
   classifyRunSessionType,
   type RunSessionType,
@@ -125,6 +130,8 @@ export function RunningTabView({
   const [distanceFilter, setDistanceFilter] = useState<DistanceFilter>("all");
   const [sortBy, setSortBy] = useState<SortBy>("date");
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
+  const [compareHashA, setCompareHashA] = useState<string | null>(null);
+  const [compareHashB, setCompareHashB] = useState<string | null>(null);
 
   // Journal editing state
   const [editingHash, setEditingHash] = useState<string | null>(null);
@@ -184,6 +191,47 @@ export function RunningTabView({
         : null,
     [selectedWorkout, workouts, calibratedZones],
   );
+
+  const selectedGapSecPerKm = useMemo(
+    () =>
+      selectedWorkout
+        ? computeGradeAdjustedPaceSecPerKm(
+            selectedWorkout.distance_m,
+            selectedWorkout.moving_duration_sec,
+            selectedWorkout.elevation_gain_m,
+            selectedWorkout.elevation_loss_m,
+          )
+        : null,
+    [selectedWorkout],
+  );
+
+  const selectedGapEf = useMemo(
+    () =>
+      selectedWorkout
+        ? computeGapEfficiencyFactor(
+            selectedWorkout.distance_m,
+            selectedWorkout.moving_duration_sec,
+            selectedWorkout.elevation_gain_m,
+            selectedWorkout.elevation_loss_m,
+            selectedWorkout.avg_hr_bpm,
+          )
+        : null,
+    [selectedWorkout],
+  );
+
+  const runComparison = useMemo(() => {
+    if (workouts.length < 2) return null;
+    const runB =
+      (compareHashB
+        ? workouts.find((w) => w.source_file_hash === compareHashB)
+        : undefined) ?? workouts[0];
+    const runA =
+      (compareHashA
+        ? workouts.find((w) => w.source_file_hash === compareHashA)
+        : undefined) ?? workouts[1];
+    if (!runA || !runB) return null;
+    return compareTwoRuns(runA, runB);
+  }, [workouts, compareHashA, compareHashB]);
 
   function openJournalEditor(w: RunningWorkoutItem) {
     setEditingHash(w.source_file_hash);
@@ -489,14 +537,16 @@ export function RunningTabView({
                 </div>
 
                 <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3">
-                  <div className="text-xs text-[var(--text-muted)]">
-                    {locale === "it" ? "Passo Medio" : "Avg Pace"}
+                  <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+                    <span>{locale === "it" ? "Passo Medio" : "Avg Pace"}</span>
+                    <MetricTooltip copy={dict.tooltips.grade_adjusted_pace} labels={tooltipLabels} />
                   </div>
                   <div className="mt-1 text-base font-bold tabular-nums text-[var(--text-primary)]">
                     {formatPaceFromMps(selectedWorkout.avg_speed_mps)}
                   </div>
                   <div className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
-                    Max {formatPaceFromMps(selectedWorkout.max_speed_mps)}
+                    GAP {formatPaceSec(selectedGapSecPerKm)}
+                    {selectedGapEf !== null ? ` · EF ${selectedGapEf}` : ""}
                   </div>
                 </div>
 
@@ -736,6 +786,93 @@ export function RunningTabView({
                       })}
                     </tbody>
                   </table>
+                </div>
+              </article>
+            )}
+
+            {runComparison && (
+              <article className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  {dict.labels.runComparisonTitle}
+                </h3>
+
+                <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[var(--text-muted)]">{dict.labels.runBaselineLabel}</span>
+                    <select
+                      value={runComparison.runA.source_file_hash}
+                      onChange={(e) => setCompareHashA(e.target.value)}
+                      className="min-h-10 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-2 text-xs text-[var(--text-primary)]"
+                    >
+                      {workouts.map((w) => (
+                        <option key={w.source_file_hash} value={w.source_file_hash}>
+                          {w.local_date} · {(w.distance_m / 1000).toFixed(1)}km ·{" "}
+                          {w.title ?? w.sport_category}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[var(--text-muted)]">{dict.labels.runTargetLabel}</span>
+                    <select
+                      value={runComparison.runB.source_file_hash}
+                      onChange={(e) => setCompareHashB(e.target.value)}
+                      className="min-h-10 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-2 text-xs text-[var(--text-primary)]"
+                    >
+                      {workouts.map((w) => (
+                        <option key={w.source_file_hash} value={w.source_file_hash}>
+                          {w.local_date} · {(w.distance_m / 1000).toFixed(1)}km ·{" "}
+                          {w.title ?? w.sport_category}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
+                  <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
+                    <div className="text-[var(--text-muted)]">
+                      {locale === "it" ? "Distanza" : "Distance"}
+                    </div>
+                    <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                      {runComparison.distanceDeltaM >= 0 ? "+" : ""}
+                      {(runComparison.distanceDeltaM / 1000).toFixed(2)} km
+                    </div>
+                  </div>
+                  <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
+                    <div className="text-[var(--text-muted)]">
+                      {locale === "it" ? "Δ Passo" : "Pace Δ"}
+                    </div>
+                    <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                      {runComparison.paceDeltaSecPerKm !== null
+                        ? `${runComparison.paceDeltaSecPerKm > 0 ? "+" : ""}${runComparison.paceDeltaSecPerKm} s/km`
+                        : "—"}
+                    </div>
+                  </div>
+                  <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
+                    <div className="text-[var(--text-muted)]">Δ GAP</div>
+                    <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                      {runComparison.gapDeltaSecPerKm !== null
+                        ? `${runComparison.gapDeltaSecPerKm > 0 ? "+" : ""}${runComparison.gapDeltaSecPerKm} s/km`
+                        : "—"}
+                    </div>
+                  </div>
+                  <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
+                    <div className="text-[var(--text-muted)]">Δ HR</div>
+                    <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                      {runComparison.hrDeltaBpm !== null
+                        ? `${runComparison.hrDeltaBpm > 0 ? "+" : ""}${runComparison.hrDeltaBpm} bpm`
+                        : "—"}
+                    </div>
+                  </div>
+                  <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
+                    <div className="text-[var(--text-muted)]">Δ EF</div>
+                    <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                      {runComparison.efDelta !== null
+                        ? `${runComparison.efDelta > 0 ? "+" : ""}${runComparison.efDelta}`
+                        : "—"}
+                    </div>
+                  </div>
                 </div>
               </article>
             )}
