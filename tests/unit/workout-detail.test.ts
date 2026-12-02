@@ -305,6 +305,28 @@ describe("Single-Run Detail Analytics & Route Geometry", () => {
     const dropoutDetail = analyzeSingleRunDetail(dropoutRun, [], zones);
     expect(dropoutDetail.cardiacDriftPct).toBeNull();
     expect(dropoutDetail.driftStatus).toBe("sensor_dropout");
+
+    // Zero-distance laps (< 10m) are excluded from splits
+    const withZeroLap = makeDetailedRun({
+      laps: [
+        ...makeDetailedRun().laps,
+        {
+          lap_index: 2,
+          started_at: "2026-11-20T07:50:00.000Z",
+          duration_sec: 5,
+          distance_m: 0,
+          avg_hr_bpm: 130,
+          max_hr_bpm: 132,
+          avg_speed_mps: 0,
+          avg_cadence_spm: null,
+          avg_power_watts: null,
+          elevation_gain_m: 0,
+          intensity_type: "rest",
+        },
+      ],
+    });
+    const zeroLapDetail = analyzeSingleRunDetail(withZeroLap, [], zones);
+    expect(zeroLapDetail.splits).toHaveLength(2);
   });
 
   it("extracts kilometer markers and applies optional 200m privacy trimming", () => {

@@ -221,10 +221,11 @@ export function analyzeSingleRunDetail(
         : workout.avg_cadence_spm
       : null;
 
-  // Enrich splits & detect fastest active lap (>= 400m).
+  // Enrich splits (excluding zero/trivial laps < 10m) & detect fastest active lap (>= 400m).
+  const nonZeroLaps = workout.laps.filter((l) => l.distance_m >= 10);
   let bestPace: number | null = null;
   let bestLapIdx = -1;
-  const prelimLaps = workout.laps.map((l) => {
+  const prelimLaps = nonZeroLaps.map((l, idx) => {
     const pace =
       l.avg_speed_mps !== null && l.avg_speed_mps > 0.5
         ? Math.round(1000 / l.avg_speed_mps)
@@ -235,7 +236,7 @@ export function analyzeSingleRunDetail(
     if (pace !== null && l.distance_m >= 400) {
       if (bestPace === null || pace < bestPace) {
         bestPace = pace;
-        bestLapIdx = l.lap_index;
+        bestLapIdx = idx;
       }
     }
 
@@ -247,7 +248,7 @@ export function analyzeSingleRunDetail(
         : null;
 
     return {
-      lapIndex: l.lap_index,
+      lapIndex: idx,
       distanceKm: Math.round((l.distance_m / 1000) * 100) / 100,
       durationSec: Math.round(l.duration_sec),
       paceSecPerKm: pace,

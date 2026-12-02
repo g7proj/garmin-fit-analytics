@@ -1,6 +1,7 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
+import type * as Leaflet from "leaflet";
 import { EyeOff, Layers, MapPin } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Locale } from "@/components/ui/i18n";
@@ -15,9 +16,30 @@ interface RouteMapProps {
 
 type MapStyleMode = "street" | "topo";
 
+function getTileConfig(styleMode: MapStyleMode) {
+  return {
+    url:
+      styleMode === "topo"
+        ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
+        : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+    attribution:
+      styleMode === "topo"
+        ? "Tiles &copy; Esri &mdash; Esri, USGS, NOAA"
+        : "Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap",
+  };
+}
+
 export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapInstanceRef = useRef<Leaflet.Map | null>(null);
+  const tileLayerRef = useRef<Leaflet.TileLayer | null>(null);
+  const casingLineRef = useRef<Leaflet.Polyline | null>(null);
+  const lastFittedPolylineRef = useRef<string | null>(null);
+  const savedViewRef = useRef<{ center: [number, number]; zoom: number } | null>(null);
+
   const [styleMode, setStyleMode] = useState<MapStyleMode>("street");
+  const styleModeRef = useRef<MapStyleMode>("street");
+
   const [privacyTrim, setPrivacyTrim] = useState(false);
   const [showKmMarkers, setShowKmMarkers] = useState(true);
 
@@ -26,6 +48,7 @@ export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
     [encodedPolyline, privacyTrim],
   );
 
+  // Mount map & route layers; preserve current center/zoom when toggling markers or privacy trim.
   useEffect(() => {
     const container = mapContainerRef.current;
     if (!container || !geometry) return;
@@ -37,16 +60,9 @@ export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
       const L = await import("leaflet");
       if (cancelled || !container || !geometry) return;
 
+      const currentStyle = styleModeRef.current;
       const isDarkDom = document.documentElement.classList.contains("dark");
-      const tileUrl =
-        styleMode === "topo"
-          ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
-          : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
-
-      const attribution =
-        styleMode === "topo"
-          ? "Tiles &copy; Esri &mdash; Esri, USGS, NOAA"
-          : "Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap";
+      const tileCfg = getTileConfig(currentStyle);
 
       const map = L.map(container, {
         zoomControl: true,
@@ -54,16 +70,15 @@ export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
         scrollWheelZoom: false,
       });
 
-      L.tileLayer(tileUrl, {
+      const tileLayer = L.tileLayer(tileCfg.url, {
         maxZoom: 18,
-        attribution,
+        attribution: tileCfg.attribution,
       }).addTo(map);
 
       const latLngs = geometry.coordinates.map(([lat, lng]) => L.latLng(lat, lng));
 
-      // Outer casing + inner route stroke for crisp visibility on Street & Topo tiles.
-      L.polyline(latLngs, {
-        color: isDarkDom && styleMode === "street" ? "#1e1b4b" : "#ffffff",
+      const casingLine = L.polyline(latLngs, {
+        color: isDarkDom && currentStyle === "street" ? "#1e1b4b" : "#ffffff",
         weight: 7,
         opacity: 0.85,
         lineCap: "round",
@@ -100,7 +115,6 @@ export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
         .bindTooltip(locale === "it" ? "Arrivo" : "Finish")
         .addTo(map);
 
-      // Kilometer markers (thin out automatically on very long runs > 25 km so map stays clean)
       if (showKmMarkers && geometry.kmMarkers.length > 0) {
         const step = geometry.kmMarkers.length > 25 ? 5 : geometry.kmMarkers.length > 14 ? 2 : 1;
         for (const m of geometry.kmMarkers) {
@@ -115,9 +129,23 @@ export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
         }
       }
 
-      map.fitBounds(routeLine.getBounds(), { padding: [24, 24] });
+      if (lastFittedPolylineRef.current === encodedPolyline && savedViewRef.current) {
+        map.setView(savedViewRef.current.center, savedViewRef.current.zoom, { animate: false });
+      } else {
+        map.fitBounds(routeLine.getBounds(), { padding: [24, 24] });
+        lastFittedPolylineRef.current = encodedPolyline;
+      }
+
+      mapInstanceRef.current = map;
+      tileLayerRef.current = tileLayer;
+      casingLineRef.current = casingLine;
 
       cleanupMap = () => {
+        const c = map.getCenter();
+        savedViewRef.current = { center: [c.lat, c.lng], zoom: map.getZoom() };
+        mapInstanceRef.current = null;
+        tileLayerRef.current = null;
+        casingLineRef.current = null;
         map.remove();
       };
     }
@@ -128,7 +156,38 @@ export function RouteMap({ encodedPolyline, theme, locale }: RouteMapProps) {
       cancelled = true;
       if (cleanupMap) cleanupMap();
     };
-  }, [geometry, styleMode, showKmMarkers, theme, locale]);
+  }, [encodedPolyline, geometry, showKmMarkers, locale]);
+
+  // Swap only the tile layer & casing color on styleMode/theme change without resetting zoom/pan.
+  useEffect(() => {
+    styleModeRef.current = styleMode;
+    let cancelled = false;
+    async function swapTileLayer() {
+      const map = mapInstanceRef.current;
+      if (!map) return;
+      const L = await import("leaflet");
+      if (cancelled || mapInstanceRef.current !== map) return;
+
+      const tileCfg = getTileConfig(styleMode);
+      if (tileLayerRef.current) {
+        tileLayerRef.current.remove();
+      }
+      tileLayerRef.current = L.tileLayer(tileCfg.url, {
+        maxZoom: 18,
+        attribution: tileCfg.attribution,
+      }).addTo(map);
+
+      const isDarkDom = document.documentElement.classList.contains("dark");
+      casingLineRef.current?.setStyle({
+        color: isDarkDom && styleMode === "street" ? "#1e1b4b" : "#ffffff",
+      });
+    }
+
+    void swapTileLayer();
+    return () => {
+      cancelled = true;
+    };
+  }, [styleMode, theme]);
 
   if (!geometry) return null;
 

@@ -524,8 +524,8 @@ export function TelemetryInspector() {
       onDrop={onDropZoneDrop}
       className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-4 pb-24 pt-6 sm:px-6 lg:px-8"
     >
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
-        <div className="min-w-0 flex-1">
+      <header className="flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
+        <div className="min-w-0 w-full sm:w-auto sm:flex-1">
           <div className="inline-flex items-center gap-2 rounded-sm border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:text-indigo-300">
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
