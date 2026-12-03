@@ -232,8 +232,19 @@ export function mergeSleepRecordDtos(
     };
   }
 
+  const incomingHasStages =
+    incoming.deep_sleep_sec > 0 || incoming.rem_sleep_sec > 0 || incoming.awake_sec > 0;
+  const existingHasStages =
+    existing.deep_sleep_sec > 0 || existing.rem_sleep_sec > 0 || existing.awake_sec > 0;
+
   const primary =
-    incoming.total_sleep_sec >= existing.total_sleep_sec ? incoming : existing;
+    incomingHasStages && !existingHasStages
+      ? incoming
+      : !incomingHasStages && existingHasStages
+        ? existing
+        : incoming.total_sleep_sec >= existing.total_sleep_sec
+          ? incoming
+          : existing;
   const secondary = primary === incoming ? existing : incoming;
 
   return ParsedSleepRecordDtoSchema.parse({

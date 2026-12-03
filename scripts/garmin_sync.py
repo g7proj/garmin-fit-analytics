@@ -294,7 +294,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 params={"date": day_str, "nonSleepBufferMinutes": 60},
             )
             if isinstance(sleep_payload, dict) and sleep_payload.get("dailySleepDTO"):
-                sleep_bytes = json.dumps([sleep_payload.get("dailySleepDTO")]).encode("utf-8")
+                sleep_bytes = json.dumps([sleep_payload]).encode("utf-8")
                 resp = _upload_multipart_file(
                     session,
                     f"{base_url}/api/v1/ingest/biometrics",

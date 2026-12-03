@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createEmptyDailyBiometricDto,
+  mergeSleepRecordDtos,
   type ParsedSleepRecordDto,
 } from "@/domain/biometrics/biometric-dto";
 import {
@@ -192,5 +193,37 @@ describe("Biometric Window Summary & Aligned Trend Series", () => {
     });
     expect(noSlugPatch.strength_sets[0]?.exercise_slug).toBe("power_clean");
     expect(noSlugPatch.total_volume_load_kg).toBe(300);
+  });
+
+  it("preserves stage-rich Garmin sleep records when merging with stage-less Intervals.icu records", () => {
+    const withStages = makeSleep("2026-12-03", 7.0, 82, 70);
+    const stageLessLonger: ParsedSleepRecordDto = {
+      ...makeSleep("2026-12-03", 7.5, 80, null),
+      deep_sleep_sec: 0,
+      rem_sleep_sec: 0,
+      light_sleep_sec: 27_000,
+      awake_sec: 0,
+      source_payload_hash: "2".repeat(64),
+    };
+    const stageLessShorter: ParsedSleepRecordDto = {
+      ...stageLessLonger,
+      total_sleep_sec: 24_000,
+      light_sleep_sec: 24_000,
+      source_payload_hash: "3".repeat(64),
+    };
+
+    // Existing has stages, incoming has none -> keeps existing stages
+    const merged1 = mergeSleepRecordDtos(withStages, stageLessLonger);
+    expect(merged1.deep_sleep_sec).toBe(5400);
+    expect(merged1.rem_sleep_sec).toBe(5400);
+
+    // Existing has no stages, incoming has stages -> keeps incoming stages
+    const merged2 = mergeSleepRecordDtos(stageLessLonger, withStages);
+    expect(merged2.deep_sleep_sec).toBe(5400);
+    expect(merged2.rem_sleep_sec).toBe(5400);
+
+    // Neither has stages -> longer duration wins
+    const merged3 = mergeSleepRecordDtos(stageLessShorter, stageLessLonger);
+    expect(merged3.total_sleep_sec).toBe(27_000);
   });
 });
