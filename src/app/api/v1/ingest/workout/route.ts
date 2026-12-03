@@ -115,6 +115,8 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   let insertedCount = 0;
   let skippedDuplicateCount = 0;
+  let weatherUpdatedCount = 0;
+  const weatherErrors: string[] = [];
   const entryReports: {
     entryName: string;
     status: "inserted" | "duplicate_skipped" | "failed";
@@ -141,6 +143,29 @@ export async function POST(request: Request): Promise<NextResponse> {
       .maybeSingle();
 
     if (existing) {
+      if (
+        weatherPatch &&
+        (weatherPatch.weather_temp_c !== undefined ||
+          weatherPatch.weather_humidity_pct !== undefined ||
+          weatherPatch.weather_wind_mps !== undefined ||
+          weatherPatch.weather_condition !== undefined)
+      ) {
+        const { error: weatherUpdateErr } = await supabase
+          .from("workouts")
+          .update({
+            weather_temp_c: weatherPatch.weather_temp_c ?? null,
+            weather_humidity_pct: weatherPatch.weather_humidity_pct ?? null,
+            weather_wind_mps: weatherPatch.weather_wind_mps ?? null,
+            weather_condition: weatherPatch.weather_condition ?? null,
+          })
+          .eq("id", existing.id)
+          .eq("user_id", user.id);
+        if (weatherUpdateErr) {
+          weatherErrors.push(weatherUpdateErr.message);
+        } else {
+          weatherUpdatedCount += 1;
+        }
+      }
       skippedDuplicateCount += 1;
       entryReports.push({
         entryName: item.entryName,
