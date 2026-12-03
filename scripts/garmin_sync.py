@@ -104,7 +104,7 @@ def _resume_garmin(
     return client, None
 
 
-def _app_login(session: requests.Session, base_url: str, email: str, password: str) -> None:
+def _app_login(session: requests.Session, base_url: str, email: str, password: str) -> str:
     resp = session.post(
         f"{base_url}/api/v1/auth/login",
         json={"email": email, "password": password},
@@ -112,6 +112,12 @@ def _app_login(session: requests.Session, base_url: str, email: str, password: s
     )
     if resp.status_code != 200:
         raise RuntimeError(f"App login failed with HTTP {resp.status_code}.")
+    # If base_url redirected (e.g. http -> https or apex -> www), adopt canonical origin
+    from urllib.parse import urlparse
+    parsed = urlparse(resp.url)
+    if parsed.scheme and parsed.netloc:
+        return f"{parsed.scheme}://{parsed.netloc}"
+    return base_url
 
 
 def _preflight_existing_hashes(
@@ -129,7 +135,15 @@ def _preflight_existing_hashes(
         )
         if resp.status_code != 200:
             raise RuntimeError(f"Preflight check failed with HTTP {resp.status_code}.")
-        data = resp.json()
+        try:
+            data = resp.json()
+        except Exception as exc:
+            snippet = resp.text[:200].replace("\n", " ")
+            raise RuntimeError(
+                f"Preflight returned non-JSON response (HTTP {resp.status_code}, "
+                f"url={resp.url}, content-type={resp.headers.get('content-type')}, "
+                f"body={snippet!r}). Check --app-url."
+            ) from exc
         existing.update(data.get("existingHashes", []))
     return existing
 
@@ -197,7 +211,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
     try:
         session = requests.Session()
-        _app_login(session, base_url, app_email, app_password)
+        base_url = _app_login(session, base_url, app_email, app_password)
 
         # 1. Sync recent workout archives (.zip containing native .fit)
         activities = _fetch_recent_activities(garmin_client, args.days)
