@@ -32,6 +32,10 @@ export interface RunningWorkoutItem extends ParsedWorkoutDto {
   readonly trimp_banister: number | null;
   readonly notes?: string | null;
   readonly session_rpe?: number | null;
+  readonly weather_temp_c?: number | null;
+  readonly weather_humidity_pct?: number | null;
+  readonly weather_wind_mps?: number | null;
+  readonly weather_condition?: string | null;
   readonly warnings: readonly string[];
 }
 
@@ -406,6 +410,23 @@ export function RunningTabView({
                       selectedWorkout.session_rpe !== undefined && (
                         <span className="rounded border border-[var(--border-strong)] bg-[var(--bg-surface-muted)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--text-primary)]">
                           RPE {selectedWorkout.session_rpe}/10
+                        </span>
+                      )}
+                    {selectedWorkout.weather_temp_c !== null &&
+                      selectedWorkout.weather_temp_c !== undefined && (
+                        <span className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-xs font-medium tabular-nums text-sky-700 dark:text-sky-300">
+                          {selectedWorkout.weather_temp_c}°C
+                          {selectedWorkout.weather_humidity_pct !== null &&
+                          selectedWorkout.weather_humidity_pct !== undefined
+                            ? ` · ${selectedWorkout.weather_humidity_pct}%`
+                            : ""}
+                          {selectedWorkout.weather_wind_mps !== null &&
+                          selectedWorkout.weather_wind_mps !== undefined
+                            ? ` · ${selectedWorkout.weather_wind_mps} m/s`
+                            : ""}
+                          {selectedWorkout.weather_condition
+                            ? ` · ${selectedWorkout.weather_condition}`
+                            : ""}
                         </span>
                       )}
                   </div>

@@ -80,6 +80,17 @@ export const ParsedDailyBiometricDtoSchema = z
     body_mass_kg: z.number().min(20).max(300).nullable(),
     body_fat_pct: z.number().min(1).max(75).nullable(),
     vo2max_running: z.number().min(10).max(99).nullable(),
+    lactate_threshold_hr_bpm: z.number().int().min(80).max(220).nullable().optional().default(null),
+    lactate_threshold_pace_sec_per_km: z.number().int().min(120).max(900).nullable().optional().default(null),
+    garmin_5k_pred_sec: z.number().int().min(600).max(7200).nullable().optional().default(null),
+    garmin_10k_pred_sec: z.number().int().min(1200).max(14400).nullable().optional().default(null),
+    garmin_half_pred_sec: z.number().int().min(2700).max(28800).nullable().optional().default(null),
+    garmin_marathon_pred_sec: z.number().int().min(6000).max(57600).nullable().optional().default(null),
+    snapshot_hr_bpm: z.number().int().min(25).max(220).nullable().optional().default(null),
+    snapshot_hrv_ms: z.number().min(1).max(350).nullable().optional().default(null),
+    snapshot_respiration_brpm: z.number().min(4).max(50).nullable().optional().default(null),
+    snapshot_spo2_pct: z.number().min(50).max(100).nullable().optional().default(null),
+    snapshot_stress: z.number().int().min(0).max(100).nullable().optional().default(null),
   })
   .strict();
 export type ParsedDailyBiometricDto = z.infer<typeof ParsedDailyBiometricDtoSchema>;
@@ -117,6 +128,17 @@ export function createEmptyDailyBiometricDto(calendarDate: string): ParsedDailyB
     body_mass_kg: null,
     body_fat_pct: null,
     vo2max_running: null,
+    lactate_threshold_hr_bpm: null,
+    lactate_threshold_pace_sec_per_km: null,
+    garmin_5k_pred_sec: null,
+    garmin_10k_pred_sec: null,
+    garmin_half_pred_sec: null,
+    garmin_marathon_pred_sec: null,
+    snapshot_hr_bpm: null,
+    snapshot_hrv_ms: null,
+    snapshot_respiration_brpm: null,
+    snapshot_spo2_pct: null,
+    snapshot_stress: null,
   };
 }
 
@@ -160,6 +182,21 @@ export function mergeDailyBiometricDtos(
     body_mass_kg: incoming.body_mass_kg ?? existing.body_mass_kg,
     body_fat_pct: incoming.body_fat_pct ?? existing.body_fat_pct,
     vo2max_running: incoming.vo2max_running ?? existing.vo2max_running,
+    lactate_threshold_hr_bpm:
+      incoming.lactate_threshold_hr_bpm ?? existing.lactate_threshold_hr_bpm,
+    lactate_threshold_pace_sec_per_km:
+      incoming.lactate_threshold_pace_sec_per_km ?? existing.lactate_threshold_pace_sec_per_km,
+    garmin_5k_pred_sec: incoming.garmin_5k_pred_sec ?? existing.garmin_5k_pred_sec,
+    garmin_10k_pred_sec: incoming.garmin_10k_pred_sec ?? existing.garmin_10k_pred_sec,
+    garmin_half_pred_sec: incoming.garmin_half_pred_sec ?? existing.garmin_half_pred_sec,
+    garmin_marathon_pred_sec:
+      incoming.garmin_marathon_pred_sec ?? existing.garmin_marathon_pred_sec,
+    snapshot_hr_bpm: incoming.snapshot_hr_bpm ?? existing.snapshot_hr_bpm,
+    snapshot_hrv_ms: incoming.snapshot_hrv_ms ?? existing.snapshot_hrv_ms,
+    snapshot_respiration_brpm:
+      incoming.snapshot_respiration_brpm ?? existing.snapshot_respiration_brpm,
+    snapshot_spo2_pct: incoming.snapshot_spo2_pct ?? existing.snapshot_spo2_pct,
+    snapshot_stress: incoming.snapshot_stress ?? existing.snapshot_stress,
   });
 }
 

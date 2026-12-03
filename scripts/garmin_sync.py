@@ -171,12 +171,118 @@ def _upload_multipart_file(
     filename: str,
     payload: bytes,
     mime_type: str,
+    extra_fields: dict[str, str] | None = None,
 ) -> requests.Response:
     return session.post(
         url,
         files={"file": (filename, payload, mime_type)},
+        data=extra_fields or {},
         timeout=60,
     )
+
+
+def _extract_weather_patch(raw_weather: Any) -> dict[str, Any] | None:
+    if not isinstance(raw_weather, dict) or not raw_weather:
+        return None
+    temp_raw = raw_weather.get("temp")
+    temp_c: float | None = None
+    if isinstance(temp_raw, (int, float)):
+        # Garmin weather endpoint returns Fahrenheit when temp > 45 in most regions;
+        # keep unit-safe conversion heuristic only if clearly Fahrenheit or explicit unit.
+        unit = str(raw_weather.get("unit") or "").lower()
+        if "c" in unit:
+            temp_c = round(float(temp_raw), 1)
+        elif "f" in unit or float(temp_raw) > 45.0:
+            temp_c = round((float(temp_raw) - 32.0) * 5.0 / 9.0, 1)
+        else:
+            temp_c = round(float(temp_raw), 1)
+    hum_raw = raw_weather.get("relativeHumidity")
+    hum_pct = int(round(hum_raw)) if isinstance(hum_raw, (int, float)) else None
+    wind_raw = raw_weather.get("windSpeed")
+    wind_mps = round(float(wind_raw) * 0.44704, 2) if isinstance(wind_raw, (int, float)) else None
+    wtype = raw_weather.get("weatherTypeDTO")
+    cond = wtype.get("desc") if isinstance(wtype, dict) else None
+    if temp_c is None and hum_pct is None and wind_mps is None and not isinstance(cond, str):
+        return None
+    return {
+        "weather_temp_c": temp_c,
+        "weather_humidity_pct": hum_pct,
+        "weather_wind_mps": wind_mps,
+        "weather_condition": str(cond)[:120] if isinstance(cond, str) and cond.strip() else None,
+    }
+
+
+def _enrich_daily_record(
+    day_str: str,
+    uds_payload: dict[str, Any] | None,
+    max_metrics: Any,
+    lthr_payload: Any,
+    race_pred_payload: Any,
+    snapshot_list: Any,
+) -> dict[str, Any]:
+    record: dict[str, Any] = dict(uds_payload) if isinstance(uds_payload, dict) else {}
+    record["calendarDate"] = day_str
+
+    # 1. VO2max from get_max_metrics
+    if isinstance(max_metrics, dict):
+        generic = max_metrics.get("generic") if isinstance(max_metrics.get("generic"), dict) else max_metrics
+        vo2 = generic.get("vo2MaxPreciseValue") or generic.get("vo2MaxValue")
+        if isinstance(vo2, (int, float)) and vo2 > 0 and "vo2MaxValue" not in record:
+            record["vo2MaxValue"] = round(float(vo2), 1)
+
+    # 2. Lactate Threshold (LTHR + Pace)
+    if isinstance(lthr_payload, dict):
+        sh = lthr_payload.get("speed_and_heart_rate") if isinstance(lthr_payload.get("speed_and_heart_rate"), dict) else lthr_payload
+        hr_val = sh.get("heartRate") or lthr_payload.get("lactateThresholdHeartRate")
+        if isinstance(hr_val, (int, float)) and 80 <= hr_val <= 220:
+            record["lactateThresholdHeartRate"] = int(round(hr_val))
+        speed_val = sh.get("speed")
+        if isinstance(speed_val, (int, float)) and speed_val > 0.5:
+            # Garmin speed in m/s (or 0.1 m/s if > 15)
+            mps = float(speed_val) / 10.0 if speed_val > 15 else float(speed_val)
+            pace_sec = int(round(1000.0 / mps))
+            if 120 <= pace_sec <= 900:
+                record["lactateThresholdPaceSecPerKm"] = pace_sec
+
+    # 3. Garmin Race Predictions
+    pred_obj = None
+    if isinstance(race_pred_payload, list) and race_pred_payload:
+        pred_obj = race_pred_payload[0] if isinstance(race_pred_payload[0], dict) else None
+    elif isinstance(race_pred_payload, dict):
+        pred_obj = race_pred_payload
+    if isinstance(pred_obj, dict):
+        for src_key, dst_key in (
+            ("time5K", "garmin5kPredSec"),
+            ("time10K", "garmin10kPredSec"),
+            ("timeHalfMarathon", "garminHalfPredSec"),
+            ("timeMarathon", "garminMarathonPredSec"),
+        ):
+            val = pred_obj.get(src_key)
+            if isinstance(val, (int, float)) and val > 0:
+                record[dst_key] = int(round(val))
+
+    # 4. Health Snapshot (latest of the day)
+    if isinstance(snapshot_list, list) and snapshot_list:
+        snap = snapshot_list[0] if isinstance(snapshot_list[0], dict) else None
+        if isinstance(snap, dict):
+            summary = snap.get("summary") if isinstance(snap.get("summary"), dict) else snap
+            hr_v = summary.get("heartRate") or summary.get("avgHeartRate")
+            hrv_v = summary.get("hrv") or summary.get("rmssdHrv")
+            resp_v = summary.get("respiration") or summary.get("avgRespiration")
+            spo2_v = summary.get("spo2") or summary.get("avgSpo2")
+            stress_v = summary.get("stress") or summary.get("avgStress")
+            if isinstance(hr_v, (int, float)):
+                record["snapshotHrBpm"] = int(round(hr_v))
+            if isinstance(hrv_v, (int, float)):
+                record["snapshotHrvMs"] = round(float(hrv_v), 1)
+            if isinstance(resp_v, (int, float)):
+                record["snapshotRespirationBrpm"] = round(float(resp_v), 1)
+            if isinstance(spo2_v, (int, float)):
+                record["snapshotSpo2Pct"] = round(float(spo2_v), 1)
+            if isinstance(stress_v, (int, float)):
+                record["snapshotStress"] = int(round(stress_v))
+
+    return record
 
 
 def _has_recorded_sleep(sleep_payload: Any) -> bool:
@@ -257,12 +363,16 @@ def cmd_sync(args: argparse.Namespace) -> int:
             if digest in existing_hashes:
                 workouts_skipped_existing += 1
                 continue
+            raw_weather = _call_optional(lambda a=act_id: garmin_client.get_activity_weather(str(a)))
+            weather_patch = _extract_weather_patch(raw_weather)
+            extra_fields = {"weather": json.dumps(weather_patch)} if weather_patch else None
             resp = _upload_multipart_file(
                 session,
                 f"{base_url}/api/v1/ingest/workout",
                 filename,
                 raw_zip,
                 "application/zip",
+                extra_fields=extra_fields,
             )
             if resp.status_code in (200, 201):
                 workouts_uploaded += 1
@@ -270,17 +380,31 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 workout_failures += 1
                 print(f"Workout upload failed for activity {act_id}: HTTP {resp.status_code}", file=sys.stderr)
 
-        # 2. Sync rolling daily wellness payloads (UDS, sleep, HRV)
+        # 2. Sync rolling daily wellness payloads (UDS, sleep, HRV, LTHR, predictions, snapshot)
         today = dt.datetime.now(dt.timezone.utc).date()
         biometrics_uploaded = 0
         biometrics_failures = 0
+
+        lthr_payload = _call_optional(lambda: garmin_client.get_lactate_threshold(latest=True))
+        race_pred_payload = _call_optional(lambda: garmin_client.get_race_predictions())
 
         for offset in range(args.biometrics_days):
             day_str = (today - dt.timedelta(days=offset)).isoformat()
 
             uds_payload = _call_optional(lambda d=day_str: garmin_client.get_user_summary(d))
-            if isinstance(uds_payload, dict) and uds_payload:
-                uds_bytes = json.dumps([uds_payload]).encode("utf-8")
+            max_metrics = _call_optional(lambda d=day_str: garmin_client.get_max_metrics(d)) if offset < 7 else None
+            snapshot_list = _call_optional(lambda d=day_str: garmin_client.get_health_snapshots(d)) if offset < 7 else None
+
+            enriched_uds = _enrich_daily_record(
+                day_str,
+                uds_payload if isinstance(uds_payload, dict) else None,
+                max_metrics,
+                lthr_payload if offset == 0 else None,
+                race_pred_payload if offset == 0 else None,
+                snapshot_list,
+            )
+            if len(enriched_uds) > 1:
+                uds_bytes = json.dumps([enriched_uds]).encode("utf-8")
                 resp = _upload_multipart_file(
                     session,
                     f"{base_url}/api/v1/ingest/biometrics",
@@ -296,6 +420,31 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
             sleep_payload = _call_optional(lambda d=day_str: garmin_client.get_sleep_data(d))
             if _has_recorded_sleep(sleep_payload):
+                dto = sleep_payload.get("dailySleepDTO", {})
+                # Enrich missing respiration, SpO2, or naps from dedicated Garmin endpoints
+                if dto.get("averageRespirationValue") is None:
+                    resp_data = _call_optional(lambda d=day_str: garmin_client.get_respiration_data(d))
+                    if isinstance(resp_data, dict):
+                        avg_r = resp_data.get("avgSleepRespirationValue") or resp_data.get("avgWakingRespirationValue")
+                        if isinstance(avg_r, (int, float)):
+                            dto["averageRespirationValue"] = round(float(avg_r), 1)
+                if dto.get("averageSpO2Value") is None:
+                    spo2_data = _call_optional(lambda d=day_str: garmin_client.get_spo2_data(d))
+                    if isinstance(spo2_data, dict):
+                        avg_s = spo2_data.get("averageSpO2") or spo2_data.get("lowestSpO2")
+                        if isinstance(avg_s, (int, float)):
+                            dto["averageSpO2Value"] = round(float(avg_s), 1)
+                if not dto.get("napTimeSeconds"):
+                    naps = _call_optional(lambda d=day_str: garmin_client.get_naps(d))
+                    if isinstance(naps, list) and naps:
+                        nap_sec = sum(
+                            int(n.get("napTimeSec") or n.get("durationInSeconds") or 0)
+                            for n in naps
+                            if isinstance(n, dict)
+                        )
+                        if nap_sec > 0:
+                            dto["napTimeSeconds"] = nap_sec
+
                 sleep_bytes = json.dumps([sleep_payload]).encode("utf-8")
                 resp = _upload_multipart_file(
                     session,

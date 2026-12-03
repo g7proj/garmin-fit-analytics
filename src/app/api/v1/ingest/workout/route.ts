@@ -1,8 +1,18 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { computeBanisterTrimp } from "@/domain/analytics/workload";
 import { ingestWorkoutUpload } from "@/domain/ingestion/workout-dispatcher";
 import { getRuntimeEnv } from "@/server/config/env";
 import { createRlsServerClient } from "@/server/supabase/server";
+
+const OptionalWeatherSchema = z
+  .object({
+    weather_temp_c: z.number().min(-60).max(65).nullable().optional(),
+    weather_humidity_pct: z.number().int().min(0).max(100).nullable().optional(),
+    weather_wind_mps: z.number().min(0).max(100).nullable().optional(),
+    weather_condition: z.string().trim().max(120).nullable().optional(),
+  })
+  .strict();
 
 export async function POST(request: Request): Promise<NextResponse> {
   const supabase = await createRlsServerClient();
@@ -68,6 +78,19 @@ export async function POST(request: Request): Promise<NextResponse> {
     .maybeSingle();
 
   const rawBytes = new Uint8Array(await fileField.arrayBuffer());
+  const weatherField = formData.get("weather");
+  let weatherPatch: z.infer<typeof OptionalWeatherSchema> | null = null;
+  if (typeof weatherField === "string" && weatherField.trim().length > 0) {
+    try {
+      const parsedWeather = OptionalWeatherSchema.safeParse(JSON.parse(weatherField));
+      if (parsedWeather.success) {
+        weatherPatch = parsedWeather.data;
+      }
+    } catch {
+      // Ignore malformed optional weather metadata; never block workout ingestion.
+    }
+  }
+
   const batchResult = await ingestWorkoutUpload(
     { filename: fileField.name, bytes: rawBytes },
     {
@@ -178,6 +201,10 @@ export async function POST(request: Request): Promise<NextResponse> {
         total_reps: w.total_reps,
         hr_zone_seconds: w.hr_zone_seconds,
         route_polyline: w.route_polyline,
+        weather_temp_c: weatherPatch?.weather_temp_c ?? null,
+        weather_humidity_pct: weatherPatch?.weather_humidity_pct ?? null,
+        weather_wind_mps: weatherPatch?.weather_wind_mps ?? null,
+        weather_condition: weatherPatch?.weather_condition ?? null,
       })
       .select("id")
       .single();

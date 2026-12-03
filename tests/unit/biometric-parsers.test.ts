@@ -502,4 +502,40 @@ describe("Garmin Connect JSON, CSV & Multi-File ZIP Wellness Pipeline", () => {
       (await ingestBiometricsUpload({ filename: "slip.zip", bytes: slipWellnessZip })).ok,
     ).toBe(false);
   });
+
+  it("decodes lactate threshold, Garmin race predictions, and Health Snapshot fields from enriched UDS JSON", async () => {
+    const enrichedJson = JSON.stringify([
+      {
+        calendarDate: "2026-12-03",
+        restingHeartRate: 46,
+        lactateThresholdHeartRate: 171,
+        lactateThresholdPaceSecPerKm: 255,
+        garmin5kPredSec: 1185,
+        garmin10kPredSec: 2490,
+        garminHalfPredSec: 5520,
+        garminMarathonPredSec: 11_700,
+        snapshotHrBpm: 50,
+        snapshotHrvMs: 68.5,
+        snapshotRespirationBrpm: 13.8,
+        snapshotSpo2Pct: 98.0,
+        snapshotStress: 18,
+      },
+    ]);
+
+    const res = await parseGarminWellnessJsonBytes(strToU8(enrichedJson));
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const bio = res.dailyBiometrics[0];
+    expect(bio?.lactate_threshold_hr_bpm).toBe(171);
+    expect(bio?.lactate_threshold_pace_sec_per_km).toBe(255);
+    expect(bio?.garmin_5k_pred_sec).toBe(1185);
+    expect(bio?.garmin_10k_pred_sec).toBe(2490);
+    expect(bio?.garmin_half_pred_sec).toBe(5520);
+    expect(bio?.garmin_marathon_pred_sec).toBe(11_700);
+    expect(bio?.snapshot_hr_bpm).toBe(50);
+    expect(bio?.snapshot_hrv_ms).toBe(68.5);
+    expect(bio?.snapshot_respiration_brpm).toBe(13.8);
+    expect(bio?.snapshot_spo2_pct).toBe(98.0);
+    expect(bio?.snapshot_stress).toBe(18);
+  });
 });

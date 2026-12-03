@@ -31,6 +31,14 @@ interface RunningInsightsCardsProps {
   readonly driftSummary: AerobicDriftSummary;
   readonly benchmarks: RunningBenchmarks;
   readonly racePredictions?: RacePredictionsSummary | null | undefined;
+  readonly garminPredictions?: {
+    readonly pred5kSec: number | null;
+    readonly pred10kSec: number | null;
+    readonly predHalfSec: number | null;
+    readonly predMarathonSec: number | null;
+    readonly lthrBpm: number | null;
+    readonly lthrPaceSecPerKm: number | null;
+  } | null | undefined;
   readonly locale?: Locale | undefined;
   readonly dict: UiDictionary;
 }
@@ -40,6 +48,7 @@ export function RunningInsightsCards({
   driftSummary,
   benchmarks,
   racePredictions,
+  garminPredictions,
   locale = "en",
   dict,
 }: RunningInsightsCardsProps) {
@@ -248,6 +257,33 @@ export function RunningInsightsCards({
               <strong>{formatPace(racePredictions.trainingPaces.thresholdPaceSecPerKm)}</strong>
             </span>
           </div>
+
+          {garminPredictions &&
+            (garminPredictions.pred5kSec !== null || garminPredictions.lthrBpm !== null) && (
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--border-subtle)] pt-2 text-[11px] tabular-nums text-[var(--text-muted)]">
+                <span className="font-semibold text-[var(--text-secondary)]">Garmin Connect:</span>
+                {garminPredictions.pred5kSec !== null && (
+                  <span>5K {formatRaceDuration(garminPredictions.pred5kSec)}</span>
+                )}
+                {garminPredictions.pred10kSec !== null && (
+                  <span>10K {formatRaceDuration(garminPredictions.pred10kSec)}</span>
+                )}
+                {garminPredictions.predHalfSec !== null && (
+                  <span>HM {formatRaceDuration(garminPredictions.predHalfSec)}</span>
+                )}
+                {garminPredictions.predMarathonSec !== null && (
+                  <span>M {formatRaceDuration(garminPredictions.predMarathonSec)}</span>
+                )}
+                {garminPredictions.lthrBpm !== null && (
+                  <span>
+                    LTHR {garminPredictions.lthrBpm} bpm
+                    {garminPredictions.lthrPaceSecPerKm !== null
+                      ? ` (${formatPace(garminPredictions.lthrPaceSecPerKm)})`
+                      : ""}
+                  </span>
+                )}
+              </div>
+            )}
         </article>
       )}
     </div>

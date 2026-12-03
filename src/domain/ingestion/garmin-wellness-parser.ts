@@ -210,7 +210,10 @@ async function extractSleepDtoFromRecord(
     light_sleep_sec: lightSec,
     rem_sleep_sec: remSec,
     awake_sec: awakeSec,
-    nap_total_sec: Math.max(0, boundedInt(dto["napTimeSeconds"], 0, 43_200) ?? 0),
+    nap_total_sec: Math.max(
+      0,
+      boundedInt(pickField(dto, ["napTimeSeconds"]) ?? rawObj["napTimeSeconds"], 0, 43_200) ?? 0,
+    ),
     sleep_score: score,
     sleep_quality_qualifier: qualifier,
     avg_overnight_hr_bpm: boundedFloat(
@@ -224,8 +227,18 @@ async function extractSleepDtoFromRecord(
       220,
     ),
     avg_overnight_hrv_ms: avgHrv,
-    avg_respiration_brpm: boundedFloat(dto["averageRespirationValue"], 4, 50, 1),
-    avg_spo2_pct: boundedFloat(dto["averageSpO2Value"], 50, 100, 1),
+    avg_respiration_brpm: boundedFloat(
+      dto["averageRespirationValue"] ?? rawObj["averageRespirationValue"],
+      4,
+      50,
+      1,
+    ),
+    avg_spo2_pct: boundedFloat(
+      dto["averageSpO2Value"] ?? rawObj["averageSpO2Value"],
+      50,
+      100,
+      1,
+    ),
     restless_moments_count: boundedInt(
       dto["restlessMomentsCount"] ?? rawObj["restlessMomentsCount"],
       0,
@@ -312,6 +325,33 @@ function extractDailyBiometricPatchFromRecord(
     ),
     body_fat_pct: boundedFloat(uds["bodyFatPercentage"], 1, 75, 1),
     vo2max_running: boundedFloat(pickField(uds, ["vo2MaxValue", "vo2Max"]), 10, 99, 1),
+    lactate_threshold_hr_bpm: boundedInt(
+      pickField(uds, ["lactateThresholdHeartRate", "lactateThresholdHrBpm"]),
+      80,
+      220,
+    ),
+    lactate_threshold_pace_sec_per_km: boundedInt(
+      uds["lactateThresholdPaceSecPerKm"],
+      120,
+      900,
+    ),
+    garmin_5k_pred_sec: boundedInt(pickField(uds, ["time5K", "garmin5kPredSec"]), 600, 7200),
+    garmin_10k_pred_sec: boundedInt(pickField(uds, ["time10K", "garmin10kPredSec"]), 1200, 14400),
+    garmin_half_pred_sec: boundedInt(
+      pickField(uds, ["timeHalfMarathon", "garminHalfPredSec"]),
+      2700,
+      28800,
+    ),
+    garmin_marathon_pred_sec: boundedInt(
+      pickField(uds, ["timeMarathon", "garminMarathonPredSec"]),
+      6000,
+      57600,
+    ),
+    snapshot_hr_bpm: boundedInt(uds["snapshotHrBpm"], 25, 220),
+    snapshot_hrv_ms: boundedFloat(uds["snapshotHrvMs"], 1, 350, 1),
+    snapshot_respiration_brpm: boundedFloat(uds["snapshotRespirationBrpm"], 4, 50, 1),
+    snapshot_spo2_pct: boundedFloat(uds["snapshotSpo2Pct"], 50, 100, 1),
+    snapshot_stress: boundedInt(uds["snapshotStress"], 0, 100),
   };
 
   const hasAnyMetric = Object.entries(patch).some(

@@ -1003,6 +1003,18 @@ export function TelemetryInspector() {
               driftSummary={aerobicDrift}
               benchmarks={runningBenchmarks}
               racePredictions={racePredictions}
+              garminPredictions={
+                latestBio
+                  ? {
+                      pred5kSec: latestBio.garmin_5k_pred_sec ?? null,
+                      pred10kSec: latestBio.garmin_10k_pred_sec ?? null,
+                      predHalfSec: latestBio.garmin_half_pred_sec ?? null,
+                      predMarathonSec: latestBio.garmin_marathon_pred_sec ?? null,
+                      lthrBpm: latestBio.lactate_threshold_hr_bpm ?? null,
+                      lthrPaceSecPerKm: latestBio.lactate_threshold_pace_sec_per_km ?? null,
+                    }
+                  : null
+              }
               locale={locale}
               dict={dict}
             />

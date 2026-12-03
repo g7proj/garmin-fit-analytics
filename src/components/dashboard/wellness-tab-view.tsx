@@ -368,6 +368,37 @@ export function WellnessTabView({
                   <StressBreakdownBar breakdown={entry.stress_breakdown} />
                 </div>
               )}
+
+              {(biometric.snapshot_hr_bpm !== null ||
+                biometric.lactate_threshold_hr_bpm !== null ||
+                biometric.garmin_5k_pred_sec !== null) && (
+                <div className="flex flex-wrap gap-2 border-t border-[var(--border-subtle)] pt-2 text-[11px] tabular-nums text-[var(--text-muted)]">
+                  {biometric.lactate_threshold_hr_bpm !== null && (
+                    <span className="rounded bg-[var(--bg-surface-muted)] px-2 py-1 text-[var(--text-secondary)]">
+                      LTHR: <strong>{biometric.lactate_threshold_hr_bpm} bpm</strong>
+                      {biometric.lactate_threshold_pace_sec_per_km !== null
+                        ? ` (${Math.floor(biometric.lactate_threshold_pace_sec_per_km / 60)}:${String(
+                            biometric.lactate_threshold_pace_sec_per_km % 60,
+                          ).padStart(2, "0")} /km)`
+                        : ""}
+                    </span>
+                  )}
+                  {biometric.snapshot_hr_bpm !== null && (
+                    <span className="rounded bg-[var(--bg-surface-muted)] px-2 py-1 text-[var(--text-secondary)]">
+                      Health Snapshot: <strong>{biometric.snapshot_hr_bpm} bpm</strong>
+                      {biometric.snapshot_hrv_ms !== null
+                        ? ` · HRV ${biometric.snapshot_hrv_ms} ms`
+                        : ""}
+                      {biometric.snapshot_respiration_brpm !== null
+                        ? ` · ${biometric.snapshot_respiration_brpm} brpm`
+                        : ""}
+                      {biometric.snapshot_spo2_pct !== null
+                        ? ` · SpO2 ${biometric.snapshot_spo2_pct}%`
+                        : ""}
+                    </span>
+                  )}
+                </div>
+              )}
             </article>
           );
         })}

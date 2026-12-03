@@ -116,6 +116,17 @@ export function buildSampleHybridWeek(): {
     body_mass_kg: 74.4,
     body_fat_pct: 12.1,
     vo2max_running: 57.2,
+    lactate_threshold_hr_bpm: i === 6 ? 171 : null,
+    lactate_threshold_pace_sec_per_km: i === 6 ? 255 : null,
+    garmin_5k_pred_sec: i === 6 ? 1185 : null,
+    garmin_10k_pred_sec: i === 6 ? 2490 : null,
+    garmin_half_pred_sec: i === 6 ? 5520 : null,
+    garmin_marathon_pred_sec: i === 6 ? 11_700 : null,
+    snapshot_hr_bpm: i === 6 ? 50 : null,
+    snapshot_hrv_ms: i === 6 ? 71.5 : null,
+    snapshot_respiration_brpm: i === 6 ? 13.8 : null,
+    snapshot_spo2_pct: i === 6 ? 98 : null,
+    snapshot_stress: i === 6 ? 16 : null,
   }));
 
   const workouts: SamplePreviewWorkout[] = [
