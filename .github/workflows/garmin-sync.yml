@@ -1,6 +1,9 @@
-name: Garmin Connect Incremental Sync (Manual)
+name: Garmin Connect Incremental Sync
 
 on:
+  schedule:
+    # Twice daily (07:00 and 20:00 UTC)
+    - cron: "0 7,20 * * *"
   workflow_dispatch:
     inputs:
       days:
