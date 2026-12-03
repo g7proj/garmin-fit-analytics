@@ -228,7 +228,9 @@ export async function POST(request: Request): Promise<NextResponse> {
           .eq("user_id", user.id)
           .eq("source_file_hash", w.source_file_hash);
         if (weatherUpdateErr) {
-          console.error("Weather backfill update error:", weatherUpdateErr.code, weatherUpdateErr.message);
+          weatherErrors.push(weatherUpdateErr.message);
+        } else {
+          weatherUpdatedCount += 1;
         }
       }
       skippedDuplicateCount += 1;
@@ -310,6 +312,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     {
       inserted: insertedCount,
       skippedDuplicate: skippedDuplicateCount,
+      weatherUpdated: weatherUpdatedCount,
+      weatherErrors,
       batchWarnings: batchResult.warnings,
       entries: entryReports,
     },

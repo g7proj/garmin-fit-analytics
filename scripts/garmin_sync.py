@@ -413,12 +413,15 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     up_json = resp.json()
                     imported = int(up_json.get("inserted", 0))
                     skipped_dup = int(up_json.get("skippedDuplicate", 0))
+                    weather_updated = int(up_json.get("weatherUpdated", 0))
+                    weather_errs = up_json.get("weatherErrors", [])
+                    if weather_errs:
+                        print(f"Weather DB warnings for {act_id}: {weather_errs}", file=sys.stderr)
                     if imported > 0:
                         workouts_uploaded += imported
                     elif skipped_dup > 0:
                         workouts_skipped_existing += skipped_dup
-                        if weather_patch:
-                            workouts_weather_backfilled += skipped_dup
+                        workouts_weather_backfilled += weather_updated
                     else:
                         workouts_uploaded += 1
                 except Exception:
