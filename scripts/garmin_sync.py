@@ -409,7 +409,18 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 extra_fields=extra_fields,
             )
             if resp.status_code in (200, 201):
-                workouts_uploaded += 1
+                try:
+                    up_json = resp.json()
+                    imported = int(up_json.get("importedCount", 0))
+                    skipped_dup = int(up_json.get("skippedDuplicateCount", 0))
+                    if imported > 0:
+                        workouts_uploaded += imported
+                    elif skipped_dup > 0:
+                        workouts_skipped_existing += skipped_dup
+                    else:
+                        workouts_uploaded += 1
+                except Exception:
+                    workouts_uploaded += 1
             else:
                 workout_failures += 1
                 print(f"Workout upload failed for activity {act_id}: HTTP {resp.status_code}", file=sys.stderr)
@@ -422,6 +433,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         lthr_payload = _call_optional(lambda: garmin_client.get_lactate_threshold(latest=True))
         race_pred_payload = _call_optional(lambda: garmin_client.get_race_predictions())
         snapshot_found_count = 0
+        today_enriched_diag: dict[str, Any] = {}
 
         for offset in range(args.biometrics_days):
             day_str = (today - dt.timedelta(days=offset)).isoformat()
@@ -440,6 +452,18 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 race_pred_payload if offset == 0 else None,
                 snapshot_list,
             )
+            if offset == 0:
+                today_enriched_diag = {
+                    "lthrHr": enriched_uds.get("lactateThresholdHeartRate"),
+                    "garmin5k": enriched_uds.get("garmin5kPredSec"),
+                    "racePredKeys": (
+                        list(race_pred_payload.keys())[:10]
+                        if isinstance(race_pred_payload, dict)
+                        else f"list:{len(race_pred_payload)}"
+                        if isinstance(race_pred_payload, list)
+                        else None
+                    ),
+                }
             if len(enriched_uds) > 1:
                 uds_bytes = json.dumps([enriched_uds]).encode("utf-8")
                 resp = _upload_multipart_file(
@@ -451,6 +475,12 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 )
                 if resp.status_code in (200, 201):
                     biometrics_uploaded += 1
+                    try:
+                        b_json = resp.json()
+                        if b_json.get("dbErrors"):
+                            print(f"Biometrics DB warnings ({day_str}): {b_json['dbErrors']}", file=sys.stderr)
+                    except Exception:
+                        pass
                 else:
                     biometrics_failures += 1
                     print(f"UDS upload failed for {day_str}: HTTP {resp.status_code}", file=sys.stderr)
@@ -530,6 +560,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     "lthrFound": isinstance(lthr_payload, dict) and bool(lthr_payload),
                     "racePredFound": bool(race_pred_payload),
                     "snapshotFoundCount": snapshot_found_count,
+                    "todayDiag": today_enriched_diag,
                 }
             )
         )

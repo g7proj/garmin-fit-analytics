@@ -210,6 +210,24 @@ export async function POST(request: Request): Promise<NextResponse> {
       .single();
 
     if (insertError || !insertedWorkout) {
+      if (
+        weatherPatch &&
+        (weatherPatch.weather_temp_c !== undefined ||
+          weatherPatch.weather_humidity_pct !== undefined ||
+          weatherPatch.weather_wind_mps !== undefined ||
+          weatherPatch.weather_condition !== undefined)
+      ) {
+        await supabase
+          .from("workouts")
+          .update({
+            weather_temp_c: weatherPatch.weather_temp_c ?? null,
+            weather_humidity_pct: weatherPatch.weather_humidity_pct ?? null,
+            weather_wind_mps: weatherPatch.weather_wind_mps ?? null,
+            weather_condition: weatherPatch.weather_condition ?? null,
+          })
+          .eq("user_id", user.id)
+          .eq("source_file_hash", w.source_file_hash);
+      }
       skippedDuplicateCount += 1;
       entryReports.push({
         entryName: item.entryName,

@@ -97,6 +97,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   let sleepUpserted = 0;
   let sleepSkippedDuplicate = 0;
   let dailyBiometricsUpserted = 0;
+  const dbErrors: string[] = [];
 
   if (parsed.sleepRecords.length > 0) {
     const sleepDates = parsed.sleepRecords.map((s) => s.calendar_date);
@@ -188,6 +189,8 @@ export async function POST(request: Request): Promise<NextResponse> {
 
       if (!bioErr) {
         dailyBiometricsUpserted += 1;
+      } else {
+        dbErrors.push(`daily_biometrics(${incoming.calendar_date}): ${bioErr.code ?? bioErr.message}`);
       }
     }
   }
@@ -197,6 +200,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       sleepUpserted,
       sleepSkippedDuplicate,
       dailyBiometricsUpserted,
+      dbErrors,
       warnings: parsed.warnings,
     },
     { status: 200 },
