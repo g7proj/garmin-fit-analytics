@@ -358,6 +358,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         workouts_uploaded = 0
         workouts_skipped_existing = 0
         workouts_weather_backfilled = 0
+        workouts_weather_found = 0
         workout_failures = 0
 
         existing_weather_missing_by_hash: dict[str, str] = {}
@@ -396,6 +397,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 continue
             raw_weather = _call_optional(lambda a=act_id: garmin_client.get_activity_weather(str(a)))
             weather_patch = _extract_weather_patch(raw_weather)
+            if weather_patch:
+                workouts_weather_found += 1
             extra_fields = {"weather": json.dumps(weather_patch)} if weather_patch else None
             resp = _upload_multipart_file(
                 session,
@@ -418,6 +421,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
         lthr_payload = _call_optional(lambda: garmin_client.get_lactate_threshold(latest=True))
         race_pred_payload = _call_optional(lambda: garmin_client.get_race_predictions())
+        snapshot_found_count = 0
 
         for offset in range(args.biometrics_days):
             day_str = (today - dt.timedelta(days=offset)).isoformat()
@@ -425,6 +429,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
             uds_payload = _call_optional(lambda d=day_str: garmin_client.get_user_summary(d))
             max_metrics = _call_optional(lambda d=day_str: garmin_client.get_max_metrics(d)) if offset < 7 else None
             snapshot_list = _call_optional(lambda d=day_str: garmin_client.get_health_snapshots(d)) if offset < 7 else None
+            if isinstance(snapshot_list, list) and snapshot_list:
+                snapshot_found_count += 1
 
             enriched_uds = _enrich_daily_record(
                 day_str,
@@ -515,11 +521,15 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     "activitiesChecked": len(activities),
                     "workoutsUploaded": workouts_uploaded,
                     "workoutsSkippedExisting": workouts_skipped_existing,
+                    "workoutsWeatherFound": workouts_weather_found,
                     "workoutsWeatherBackfilled": workouts_weather_backfilled,
                     "workoutsSkippedOversize": skipped_oversize,
                     "workoutFailures": workout_failures,
                     "biometricsUploaded": biometrics_uploaded,
                     "biometricsFailures": biometrics_failures,
+                    "lthrFound": isinstance(lthr_payload, dict) and bool(lthr_payload),
+                    "racePredFound": bool(race_pred_payload),
+                    "snapshotFoundCount": snapshot_found_count,
                 }
             )
         )
