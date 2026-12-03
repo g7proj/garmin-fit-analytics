@@ -1,9 +1,6 @@
-name: Intervals.icu Incremental Sync
+name: Intervals.icu Incremental Sync (Manual Backup)
 
 on:
-  schedule:
-    # Twice daily (07:30 and 20:30 UTC)
-    - cron: "30 7,20 * * *"
   workflow_dispatch:
     inputs:
       days:
