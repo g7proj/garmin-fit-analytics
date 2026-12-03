@@ -21,6 +21,12 @@ export type TooltipKey =
   | "sleep_debt_7d"
   | "circadian_consistency"
   | "restorative_sleep"
+  | "sleep_hypnogram"
+  | "rem_latency"
+  | "sleep_waso"
+  | "sleep_fragmentation"
+  | "deep_continuity"
+  | "social_jetlag"
   | "overnight_hrv"
   | "hrv_status"
   | "body_battery_wake"
@@ -58,6 +64,7 @@ export interface UiDictionary {
     readonly today: string;
     readonly running: string;
     readonly sleep: string;
+    readonly wellness: string;
     readonly lifting: string;
   };
   readonly labels: {
@@ -111,6 +118,17 @@ export interface UiDictionary {
     readonly exportCsvBtn: string;
     readonly exportJsonBtn: string;
     readonly privacySafeExportNote: string;
+    readonly sleepScoreLabel: string;
+    readonly sleepHypnogramTitle: string;
+    readonly sleepCyclesLabel: string;
+    readonly remLatencyLabel: string;
+    readonly wasoLabel: string;
+    readonly fragmentationLabel: string;
+    readonly deepContinuityLabel: string;
+    readonly socialJetlagLabel: string;
+    readonly sleepHistoryTitle: string;
+    readonly noSleepData: string;
+    readonly noBiometricsData: string;
   };
   readonly tooltips: Record<TooltipKey, MetricTooltipCopy>;
 }
@@ -130,7 +148,8 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
     tabs: {
       today: "Overview",
       running: "Running",
-      sleep: "Wellness & Sleep",
+      sleep: "Sleep",
+      wellness: "Wellness",
       lifting: "Lifting",
     },
     labels: {
@@ -185,6 +204,17 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
       exportJsonBtn: "Export Aggregate JSON",
       privacySafeExportNote:
         "Exports exclude GPS polylines, start/end coordinates, and personal notes.",
+      sleepScoreLabel: "Sleep Score",
+      sleepHypnogramTitle: "Overnight Hypnogram (PSG Architecture)",
+      sleepCyclesLabel: "Sleep Cycles",
+      remLatencyLabel: "REM Latency",
+      wasoLabel: "WASO",
+      fragmentationLabel: "Fragmentation",
+      deepContinuityLabel: "Deep Continuity",
+      socialJetlagLabel: "Social Jetlag",
+      sleepHistoryTitle: "Sleep Night Log",
+      noSleepData: "No sleep records decoded yet.",
+      noBiometricsData: "No daily biometric records decoded yet.",
     },
     tooltips: {
       acwr: {
@@ -290,6 +320,54 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "Scale: >= 40% (Strong restorative ratio) · 30–39% (Average) · < 30% (Light-heavy sleep).",
         action:
           "During heavy running or lifting blocks, aim for >= 35–40% Deep+REM by avoiding late-night screens and alcohol.",
+      },
+      sleep_hypnogram: {
+        title: "Overnight Hypnogram & Sleep Cycles (~90 min)",
+        what: "Polysomnography-style timeline of sleep stages (Awake, REM, Light, Deep) showing ~90-minute NREM→REM cycles across the night.",
+        howToRead:
+          "Healthy architecture completes 4–6 cycles: Deep concentrates in the first half of the night; REM lengthens in the second half.",
+        action:
+          "Look for distinct early Deep blocks and late REM blocks; flat or fragmented cycles point to thermal, dietary, or training stress.",
+      },
+      rem_latency: {
+        title: "REM Latency (min)",
+        what: "Minutes elapsed from initial sleep onset until the first REM episode.",
+        howToRead:
+          "Typical range: 70–120 min. Very short (< 45 min) can indicate accumulated REM sleep debt; very long (> 150 min) often reflects evening stress or alcohol.",
+        action:
+          "Protect your morning wake-up window (last 90–120 min) where most REM sleep occurs.",
+      },
+      sleep_waso: {
+        title: "WASO (Wake After Sleep Onset)",
+        what: "Total minutes spent awake after initially falling asleep, plus awakenings per hour of sleep.",
+        howToRead:
+          "Scale: < 20 min (Consolidated sleep) · 20–40 min (Mild disruption) · > 40 min (Fragmented sleep).",
+        action:
+          "High WASO degrades daytime alertness and metabolic recovery even when total sleep hours look normal.",
+      },
+      sleep_fragmentation: {
+        title: "Sleep Fragmentation (Stage Transitions / h)",
+        what: "Frequency of sleep stage switches per hour of sleep.",
+        howToRead:
+          "Lower values (< 6–8/h) indicate smoother, deeper sleep continuity; higher rates (> 10/h) reflect restless, unstable sleep.",
+        action:
+          "Keep bedroom cool (17–19°C) and avoid late heavy meals to reduce micro-arousals.",
+      },
+      deep_continuity: {
+        title: "Deep Sleep Bout Continuity",
+        what: "Average and longest continuous block duration spent in Deep (slow-wave) sleep without interruption.",
+        howToRead:
+          "Longer bouts (>= 15–25 min average) support stronger growth-hormone release and tissue repair than many brief 3–5 min fragments.",
+        action:
+          "Avoid late evening intense workouts or alcohol, which fragment slow-wave bouts.",
+      },
+      social_jetlag: {
+        title: "Midpoint of Sleep & Social Jetlag",
+        what: "Circular difference in minutes between your weekday (Mon–Fri) and weekend (Sat–Sun) midpoint of sleep.",
+        howToRead:
+          "Scale: < 30 min (Aligned rhythm) · 30–60 min (Moderate shift) · > 60 min (High social jetlag impairing HRV and glucose regulation).",
+        action:
+          "Keep weekend wake times within 30–45 min of weekdays to keep your circadian clock synchronized.",
       },
       overnight_hrv: {
         title: "Overnight HRV (rMSSD)",
@@ -483,7 +561,8 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
     tabs: {
       today: "Panoramica",
       running: "Corsa",
-      sleep: "Wellness & Sonno",
+      sleep: "Sonno",
+      wellness: "Wellness",
       lifting: "Pesi",
     },
     labels: {
@@ -538,6 +617,17 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
       exportJsonBtn: "Esporta JSON Aggregato",
       privacySafeExportNote:
         "Gli export escludono tracce GPS, coordinate di partenza/arrivo e note personali.",
+      sleepScoreLabel: "Punteggio Sonno",
+      sleepHypnogramTitle: "Ipnogramma Notturno (Architettura PSG)",
+      sleepCyclesLabel: "Cicli Sonno",
+      remLatencyLabel: "Latenza REM",
+      wasoLabel: "WASO",
+      fragmentationLabel: "Frammentazione",
+      deepContinuityLabel: "Continuità Profondo",
+      socialJetlagLabel: "Social Jetlag",
+      sleepHistoryTitle: "Storico Notti",
+      noSleepData: "Nessun record del sonno ancora caricato.",
+      noBiometricsData: "Nessun record di biometria giornaliera ancora caricato.",
     },
     tooltips: {
       acwr: {
@@ -643,6 +733,54 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "Scala: >= 40% (Ottima quota ristoratrice) · 30–39% (Nella media) · < 30% (Prevalenza di sonno leggero).",
         action:
           "Nei blocchi di carico intenso punta a >= 35–40% evitando schermi e alcol nelle 2 ore prima di dormire.",
+      },
+      sleep_hypnogram: {
+        title: "Ipnogramma Notturno & Cicli (~90 min)",
+        what: "Grafico a gradini in stile polisonnografia (Sveglio, REM, Leggero, Profondo) che mostra i cicli NREM→REM lungo la notte.",
+        howToRead:
+          "Un sonno sano completa 4–6 cicli: il Profondo domina la prima metà della notte, mentre il REM si allunga nella seconda metà.",
+        action:
+          "Verifica la presenza di blocchi Profondo iniziali e REM finali: cicli piatti o spezzati indicano stress termico, alimentare o da carico.",
+      },
+      rem_latency: {
+        title: "Latenza REM (min)",
+        what: "Minuti trascorsi dall'addormentamento fino al primo episodio di sonno REM.",
+        howToRead:
+          "Range tipico: 70–120 min. Valori molto brevi (< 45 min) indicano spesso debito REM accumulato; valori lunghi (> 150 min) stress serale o alcol.",
+        action:
+          "Proteggi l'ultima parte della notte (ultimi 90–120 min prima della sveglia) in cui si concentra il REM.",
+      },
+      sleep_waso: {
+        title: "WASO (Veglia Dopo l'Addormentamento)",
+        what: "Minuti totali trascorsi svegli dopo essersi addormentati, insieme ai risvegli per ora di sonno.",
+        howToRead:
+          "Scala: < 20 min (Sonno compatto) · 20–40 min (Disturbo lieve) · > 40 min (Sonno frammentato).",
+        action:
+          "Un WASO elevato riduce lucidità diurna e recupero metabolico anche quando le ore totali a letto sembrano sufficienti.",
+      },
+      sleep_fragmentation: {
+        title: "Frammentazione (Transizioni / ora)",
+        what: "Numero di cambi di fase del sonno per ogni ora dormita.",
+        howToRead:
+          "Valori bassi (< 6–8/h) indicano buona stabilità; valori alti (> 10/h) segnalano microrisvegli frequenti.",
+        action:
+          "Mantieni la stanza fresca (17–19°C) ed evita pasti pesanti tardivi per ridurre le transizioni.",
+      },
+      deep_continuity: {
+        title: "Continuità del Sonno Profondo",
+        what: "Durata media e massima dei blocchi continui in fase Profonda senza interruzioni.",
+        howToRead:
+          "Blocchi lunghi (media >= 15–25 min) favoriscono il picco di ormone della crescita e la riparazione tissutale più di tanti micro-frammenti.",
+        action:
+          "Evita allenamenti intensi tardi la sera o alcolici, che spezzettano il sonno ad onde lente.",
+      },
+      social_jetlag: {
+        title: "Punto Medio del Sonno & Social Jetlag",
+        what: "Differenza circolare (in minuti) tra l'orario di metà notte nei giorni feriali (Lun–Ven) e nel weekend (Sab–Dom).",
+        howToRead:
+          "Scala: < 30 min (Ritmo allineato) · 30–60 min (Sfasamento moderato) · > 60 min (Social jetlag elevato con impatto su HRV e metabolismo).",
+        action:
+          "Mantieni la sveglia del weekend entro 30–45 min rispetto ai giorni lavorativi.",
       },
       overnight_hrv: {
         title: "HRV Notturna (rMSSD)",

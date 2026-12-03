@@ -36,6 +36,7 @@ import {
 } from "@/components/dashboard/running-tab-view";
 import { buildSampleHybridWeek } from "@/components/dashboard/sample-hybrid-week";
 import { SyncCoverageModal } from "@/components/dashboard/sync-coverage-modal";
+import { SleepTabView } from "@/components/dashboard/sleep-tab-view";
 import { WellnessTabView } from "@/components/dashboard/wellness-tab-view";
 import {
   type ProfileDefaults,
@@ -95,7 +96,7 @@ interface PreviewPayload {
   readonly errors: PreviewError[];
 }
 
-type TabKey = "today" | "workouts" | "lifting" | "sleep";
+type TabKey = "today" | "workouts" | "sleep" | "wellness" | "lifting";
 
 function formatDuration(sec: number): string {
   const h = Math.floor(sec / 3600);
@@ -333,8 +334,10 @@ export function TelemetryInspector() {
       if (payload.workouts.length > 0) {
         const hasSets = payload.workouts.some((w) => w.strength_sets.length > 0);
         setActiveTab(hasSets && payload.sleepRecords.length === 0 ? "lifting" : "today");
-      } else if (payload.sleepRecords.length > 0 || payload.dailyBiometrics.length > 0) {
+      } else if (payload.sleepRecords.length > 0) {
         setActiveTab("sleep");
+      } else if (payload.dailyBiometrics.length > 0) {
+        setActiveTab("wellness");
       }
     } catch {
       setUploadError("Network error while uploading files to local preview parser.");
@@ -493,7 +496,7 @@ export function TelemetryInspector() {
 
   const visibleTabs = useMemo(() => {
     const base = [
-      { key: "today" as const, label: dict.tabs.today, icon: HeartPulse },
+      { key: "today" as const, label: dict.tabs.today, icon: Sparkles },
       {
         key: "workouts" as const,
         label: `${dict.tabs.running} (${runningWorkouts.length})`,
@@ -503,6 +506,11 @@ export function TelemetryInspector() {
         key: "sleep" as const,
         label: `${dict.tabs.sleep} (${data.sleepRecords.length})`,
         icon: MoonStar,
+      },
+      {
+        key: "wellness" as const,
+        label: `${dict.tabs.wellness} (${data.dailyBiometrics.length})`,
+        icon: HeartPulse,
       },
     ];
     if (liftingWorkouts.length > 0) {
@@ -516,7 +524,13 @@ export function TelemetryInspector() {
       ];
     }
     return base;
-  }, [dict.tabs, runningWorkouts.length, data.sleepRecords.length, liftingWorkouts.length]);
+  }, [
+    dict.tabs,
+    runningWorkouts.length,
+    data.sleepRecords.length,
+    data.dailyBiometrics.length,
+    liftingWorkouts.length,
+  ]);
 
   return (
     <div
@@ -628,7 +642,7 @@ export function TelemetryInspector() {
         role="tablist"
         aria-label="Dashboard sections"
         className={`mt-4 hidden gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 sm:grid ${
-          visibleTabs.length === 4 ? "grid-cols-4" : "grid-cols-3"
+          visibleTabs.length === 5 ? "grid-cols-5" : "grid-cols-4"
         }`}
       >
         {visibleTabs.map((item) => {
@@ -1193,6 +1207,17 @@ export function TelemetryInspector() {
         )}
 
         {activeTab === "sleep" && (
+          <SleepTabView
+            sleepRecords={data.sleepRecords}
+            trendSeries={trendSeries}
+            trendWindow={trendWindow}
+            onTrendWindowChange={setTrendWindow}
+            locale={locale}
+            dict={dict}
+          />
+        )}
+
+        {activeTab === "wellness" && (
           <WellnessTabView
             sleepRecords={data.sleepRecords}
             dailyBiometrics={data.dailyBiometrics}
@@ -1211,7 +1236,7 @@ export function TelemetryInspector() {
       >
         <div
           className={`mx-auto grid max-w-md gap-1 ${
-            visibleTabs.length === 4 ? "grid-cols-4" : "grid-cols-3"
+            visibleTabs.length === 5 ? "grid-cols-5" : "grid-cols-4"
           }`}
         >
           {visibleTabs.map((item) => {

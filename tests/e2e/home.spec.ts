@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("renders mobile-first dashboard, sample week, tooltips, sync modal, language/theme toggles, and auth views without horizontal overflow", async ({
+test("renders mobile-first dashboard, sample week, tooltips, sync modal, separate sleep/wellness tabs, and auth views without horizontal overflow", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 780 });
@@ -20,12 +20,15 @@ test("renders mobile-first dashboard, sample week, tooltips, sync modal, languag
   await expect(page.getByRole("dialog", { name: "Sync Status & Privacy-Safe Export" })).toBeVisible();
   await page.getByRole("button", { name: "Close modal" }).click();
 
-  // Navigate through mobile bottom tabs without horizontal overflow
+  // Navigate through separate mobile bottom tabs without horizontal overflow
   await page.getByRole("button", { name: "Running" }).click();
   await expect(page.getByText("Compare Two Runs")).toBeVisible();
 
-  await page.getByRole("button", { name: "Wellness & Sleep" }).click();
-  await expect(page.getByText("7d Sleep Debt")).toBeVisible();
+  await page.getByRole("button", { name: "Sleep" }).click();
+  await expect(page.getByText("Overnight Hypnogram (PSG Architecture)")).toBeVisible();
+
+  await page.getByRole("button", { name: "Wellness" }).click();
+  await expect(page.getByText("Training Load (TRIMP) vs. Next-Morning Recovery")).toBeVisible();
 
   await page.getByRole("button", { name: "Lifting" }).click();
   await expect(page.getByText("clean_and_jerk")).toBeVisible();

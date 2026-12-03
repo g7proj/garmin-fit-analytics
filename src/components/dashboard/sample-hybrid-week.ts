@@ -36,10 +36,34 @@ export function buildSampleHybridWeek(): {
     const deep = Math.round(totalSec * 0.22);
     const rem = Math.round(totalSec * 0.24);
     const light = totalSec - deep - rem;
+    const isWeekend = i >= 5;
+    const startMs = Date.parse(`${d}T22:30:00.000Z`) - 86_400_000 + (isWeekend ? 3600_000 : 0);
+    const endMs = startMs + (totalSec + 900) * 1000;
+    const hypnogram = [
+      { start_offset_sec: 0, stage: "light" as const },
+      { start_offset_sec: 900, stage: "deep" as const },
+      { start_offset_sec: 3600, stage: "light" as const },
+      { start_offset_sec: 4800, stage: "rem" as const },
+      { start_offset_sec: 5700, stage: "light" as const },
+      { start_offset_sec: 6600, stage: "deep" as const },
+      { start_offset_sec: 9000, stage: "light" as const },
+      { start_offset_sec: 10_200, stage: "rem" as const },
+      { start_offset_sec: 11_700, stage: "awake" as const },
+      { start_offset_sec: 12_150, stage: "light" as const },
+      { start_offset_sec: 13_500, stage: "deep" as const },
+      { start_offset_sec: 15_000, stage: "light" as const },
+      { start_offset_sec: 16_200, stage: "rem" as const },
+      { start_offset_sec: 18_300, stage: "light" as const },
+      { start_offset_sec: 19_800, stage: "awake" as const },
+      { start_offset_sec: 20_250, stage: "light" as const },
+      { start_offset_sec: 21_600, stage: "rem" as const },
+      { start_offset_sec: 24_600, stage: "light" as const },
+    ].filter((st) => st.start_offset_sec < totalSec + 600);
+
     return {
       calendar_date: d,
-      sleep_start_at: `${d}T22:30:00.000Z`,
-      sleep_end_at: `${d}T23:30:00.000Z`,
+      sleep_start_at: new Date(startMs).toISOString(),
+      sleep_end_at: new Date(endMs).toISOString(),
       timezone_iana: "Europe/Rome",
       total_sleep_sec: totalSec,
       deep_sleep_sec: deep,
@@ -55,7 +79,7 @@ export function buildSampleHybridWeek(): {
       avg_respiration_brpm: 14.1,
       avg_spo2_pct: 97,
       restless_moments_count: 3,
-      hypnogram_stages: [],
+      hypnogram_stages: hypnogram,
       source_payload_hash: `${i}`.repeat(64),
     };
   });
