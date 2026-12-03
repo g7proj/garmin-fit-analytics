@@ -411,12 +411,14 @@ def cmd_sync(args: argparse.Namespace) -> int:
             if resp.status_code in (200, 201):
                 try:
                     up_json = resp.json()
-                    imported = int(up_json.get("importedCount", 0))
-                    skipped_dup = int(up_json.get("skippedDuplicateCount", 0))
+                    imported = int(up_json.get("inserted", 0))
+                    skipped_dup = int(up_json.get("skippedDuplicate", 0))
                     if imported > 0:
                         workouts_uploaded += imported
                     elif skipped_dup > 0:
                         workouts_skipped_existing += skipped_dup
+                        if weather_patch:
+                            workouts_weather_backfilled += skipped_dup
                     else:
                         workouts_uploaded += 1
                 except Exception:

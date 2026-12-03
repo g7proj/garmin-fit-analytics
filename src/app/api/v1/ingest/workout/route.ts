@@ -217,7 +217,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           weatherPatch.weather_wind_mps !== undefined ||
           weatherPatch.weather_condition !== undefined)
       ) {
-        await supabase
+        const { error: weatherUpdateErr } = await supabase
           .from("workouts")
           .update({
             weather_temp_c: weatherPatch.weather_temp_c ?? null,
@@ -227,6 +227,9 @@ export async function POST(request: Request): Promise<NextResponse> {
           })
           .eq("user_id", user.id)
           .eq("source_file_hash", w.source_file_hash);
+        if (weatherUpdateErr) {
+          console.error("Weather backfill update error:", weatherUpdateErr.code, weatherUpdateErr.message);
+        }
       }
       skippedDuplicateCount += 1;
       entryReports.push({
