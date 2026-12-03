@@ -416,7 +416,9 @@ export function RunningTabView({
                       selectedWorkout.weather_temp_c !== undefined) ||
                     selectedWorkout.weather_condition ||
                     (selectedWorkout.weather_humidity_pct !== null &&
-                      selectedWorkout.weather_humidity_pct !== undefined) ? (
+                      selectedWorkout.weather_humidity_pct !== undefined) ||
+                    (selectedWorkout.weather_wind_mps !== null &&
+                      selectedWorkout.weather_wind_mps !== undefined) ? (
                       <span className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-xs font-medium tabular-nums text-sky-700 dark:text-sky-300">
                         {[
                           selectedWorkout.weather_temp_c !== null &&

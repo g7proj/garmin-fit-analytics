@@ -185,10 +185,10 @@ def _extract_weather_patch(raw_weather: Any) -> dict[str, Any] | None:
     if not isinstance(raw_weather, dict) or not raw_weather:
         return None
     temp_raw = raw_weather.get("temp")
+    if temp_raw is None:
+        temp_raw = raw_weather.get("temperature") or raw_weather.get("apparentTemp")
     temp_c: float | None = None
     if isinstance(temp_raw, (int, float)):
-        # Garmin weather endpoint returns Fahrenheit when temp > 45 in most regions;
-        # keep unit-safe conversion heuristic only if clearly Fahrenheit or explicit unit.
         unit = str(raw_weather.get("unit") or "").lower()
         if "c" in unit:
             temp_c = round(float(temp_raw), 1)
@@ -197,11 +197,13 @@ def _extract_weather_patch(raw_weather: Any) -> dict[str, Any] | None:
         else:
             temp_c = round(float(temp_raw), 1)
     hum_raw = raw_weather.get("relativeHumidity")
+    if hum_raw is None:
+        hum_raw = raw_weather.get("humidity")
     hum_pct = int(round(hum_raw)) if isinstance(hum_raw, (int, float)) else None
     wind_raw = raw_weather.get("windSpeed")
     wind_mps = round(float(wind_raw) * 0.44704, 2) if isinstance(wind_raw, (int, float)) else None
     wtype = raw_weather.get("weatherTypeDTO")
-    cond = wtype.get("desc") if isinstance(wtype, dict) else None
+    cond = wtype.get("desc") if isinstance(wtype, dict) else raw_weather.get("weatherCondition")
     if temp_c is None and hum_pct is None and wind_mps is None and not isinstance(cond, str):
         return None
     return {
@@ -404,6 +406,13 @@ def cmd_sync(args: argparse.Namespace) -> int:
                             workouts_weather_backfilled += 1
                 continue
             raw_weather = _call_optional(lambda a=act_id: garmin_client.get_activity_weather(str(a)))
+            if weather_sample_diag is None and isinstance(raw_weather, dict) and raw_weather:
+                weather_sample_diag = {
+                    "keys": list(raw_weather.keys())[:12],
+                    "temp": raw_weather.get("temp"),
+                    "hum": raw_weather.get("relativeHumidity"),
+                    "wind": raw_weather.get("windSpeed"),
+                }
             weather_patch = _extract_weather_patch(raw_weather)
             if weather_patch:
                 workouts_weather_found += 1
