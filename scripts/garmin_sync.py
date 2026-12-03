@@ -362,6 +362,13 @@ def cmd_sync(args: argparse.Namespace) -> int:
         workouts_weather_found = 0
         workout_failures = 0
         weather_sample_diag: dict[str, Any] | None = None
+        updated_workout_ids: list[str] = []
+        weather_errors_all: list[str] = []
+        ingest_versions: set[str] = set()
+        activity_dates = [
+            str(act.get("startTimeLocal") or act.get("startTimeGMT") or "")[:10]
+            for act in activities[:6]
+        ]
 
         existing_weather_missing_by_hash: dict[str, str] = {}
         if existing_hashes:
@@ -427,12 +434,18 @@ def cmd_sync(args: argparse.Namespace) -> int:
             if resp.status_code in (200, 201):
                 try:
                     up_json = resp.json()
+                    if up_json.get("ingestVersion"):
+                        ingest_versions.add(str(up_json.get("ingestVersion")))
                     imported = int(up_json.get("inserted", 0))
                     skipped_dup = int(up_json.get("skippedDuplicate", 0))
                     weather_updated = int(up_json.get("weatherUpdated", 0))
                     weather_errs = up_json.get("weatherErrors", [])
-                    if weather_errs:
+                    if isinstance(weather_errs, list) and weather_errs:
+                        weather_errors_all.extend(str(e) for e in weather_errs)
                         print(f"Weather DB warnings for {act_id}: {weather_errs}", file=sys.stderr)
+                    for ent in up_json.get("entries", []):
+                        if isinstance(ent, dict) and ent.get("workoutId"):
+                            updated_workout_ids.append(str(ent["workoutId"])[:8])
                     if imported > 0:
                         workouts_uploaded += imported
                     elif skipped_dup > 0:
@@ -575,6 +588,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 if isinstance(dash_workouts, list):
                     dashboard_weather_check = [
                         {
+                            "id": str(w.get("id", ""))[:8],
                             "date": w.get("local_date"),
                             "sport": w.get("sport_category"),
                             "tempC": w.get("weather_temp_c"),
@@ -591,12 +605,16 @@ def cmd_sync(args: argparse.Namespace) -> int:
             json.dumps(
                 {
                     "activitiesChecked": len(activities),
+                    "activityDates": activity_dates,
                     "workoutsUploaded": workouts_uploaded,
                     "workoutsSkippedExisting": workouts_skipped_existing,
                     "workoutsWeatherFound": workouts_weather_found,
                     "workoutsWeatherBackfilled": workouts_weather_backfilled,
                     "workoutsSkippedOversize": skipped_oversize,
                     "workoutFailures": workout_failures,
+                    "ingestVersions": sorted(ingest_versions),
+                    "updatedWorkoutIds": updated_workout_ids,
+                    "weatherErrors": weather_errors_all,
                     "biometricsUploaded": biometrics_uploaded,
                     "biometricsFailures": biometrics_failures,
                     "lthrFound": isinstance(lthr_payload, dict) and bool(lthr_payload),

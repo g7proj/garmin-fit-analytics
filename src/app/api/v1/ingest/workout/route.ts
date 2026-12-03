@@ -338,6 +338,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   return NextResponse.json(
     {
+      ingestVersion: "weather-v2",
       inserted: insertedCount,
       skippedDuplicate: skippedDuplicateCount,
       weatherUpdated: weatherUpdatedCount,
