@@ -2,8 +2,8 @@
 """Incremental Garmin Connect sync CLI for garmin-fit-analytics (Milestone M3.2).
 
 Supports:
-  1. `login` — Interactive Garmin Connect sign-in via `garth` (with MFA support)
-     and optional base64 export for the `GARTH_TOKENS_B64` GitHub Secret.
+  1. `login` — Interactive Garmin Connect sign-in via `garminconnect>=0.3.0`
+     (with MFA support) and optional base64 export for `GARTH_TOKENS_B64`.
   2. `sync`  — Non-interactive incremental sync of recent `.fit`/`.zip` workouts
      and rolling daily wellness JSON payloads (`UDS`, `sleep`, `hrv`) into the
      authenticated `garmin-fit-analytics` v1 API.
@@ -27,10 +27,10 @@ import sys
 import tarfile
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-import garth
 import requests
+from garminconnect import Garmin
 
 VERCEL_SAFE_UPLOAD_BYTES = 4_000_000
 PREFLIGHT_CHUNK_SIZE = 500
@@ -69,9 +69,13 @@ def cmd_login(args: argparse.Namespace) -> int:
     email = args.email or input("Garmin Connect email: ").strip()
     password = args.password or getpass.getpass("Garmin Connect password: ")
 
-    garth.login(email, password)
-    garth.save(str(token_dir))
-    print(f"Garmin OAuth tokens saved to {token_dir}")
+    client = Garmin(
+        email=email,
+        password=password,
+        prompt_mfa=lambda: input("Garmin Connect MFA code: ").strip(),
+    )
+    client.login(str(token_dir))
+    print(f"Garmin tokens saved to {token_dir}")
 
     if args.export_b64:
         b64_value = _encode_dir_b64(token_dir)
@@ -81,19 +85,23 @@ def cmd_login(args: argparse.Namespace) -> int:
     return 0
 
 
-def _resume_garth(token_dir: Path, tokens_b64: str | None) -> tempfile.TemporaryDirectory[str] | None:
+def _resume_garmin(
+    token_dir: Path,
+    tokens_b64: str | None,
+) -> tuple[Garmin, tempfile.TemporaryDirectory[str] | None]:
+    client = Garmin()
     if tokens_b64:
-        tmp_dir = tempfile.TemporaryDirectory(prefix="garth_tokens_")
+        tmp_dir = tempfile.TemporaryDirectory(prefix="garmin_tokens_")
         _decode_b64_to_dir(tokens_b64, Path(tmp_dir.name))
-        garth.resume(tmp_dir.name)
-        return tmp_dir
+        client.login(tmp_dir.name)
+        return client, tmp_dir
 
     if not token_dir.exists():
         raise RuntimeError(
             f"Garmin token directory not found at {token_dir}. Run `login` first or set GARTH_TOKENS_B64."
         )
-    garth.resume(str(token_dir))
-    return None
+    client.login(str(token_dir))
+    return client, None
 
 
 def _app_login(session: requests.Session, base_url: str, email: str, password: str) -> None:
@@ -126,44 +134,18 @@ def _preflight_existing_hashes(
     return existing
 
 
-def _fetch_recent_activities(days: int) -> list[dict[str, Any]]:
-    cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).date()
-    activities: list[dict[str, Any]] = []
-    start = 0
-    page_size = 50
-
-    while True:
-        batch = garth.connectapi(
-            "/activitylist-service/activities/search/activities",
-            params={"start": start, "limit": page_size},
-        )
-        if not isinstance(batch, list) or len(batch) == 0:
-            break
-
-        reached_older = False
-        for item in batch:
-            if not isinstance(item, dict):
-                continue
-            start_local = str(item.get("startTimeLocal") or item.get("startTimeGMT") or "")
-            date_part = start_local[:10]
-            try:
-                act_date = dt.date.fromisoformat(date_part)
-            except ValueError:
-                continue
-            if act_date < cutoff:
-                reached_older = True
-                continue
-            activities.append(item)
-
-        if reached_older or len(batch) < page_size:
-            break
-        start += page_size
-
-    return activities
+def _fetch_recent_activities(client: Garmin, days: int) -> list[dict[str, Any]]:
+    today = dt.datetime.now(dt.timezone.utc).date()
+    cutoff = today - dt.timedelta(days=days)
+    raw = client.get_activities_by_date(cutoff.isoformat(), today.isoformat())
+    return [item for item in raw if isinstance(item, dict)] if isinstance(raw, list) else []
 
 
-def _download_activity_archive(activity_id: int) -> bytes:
-    raw = garth.download(f"/download-service/files/activity/{activity_id}")
+def _download_activity_archive(client: Garmin, activity_id: int) -> bytes:
+    raw = client.download_activity(
+        str(activity_id),
+        dl_fmt=client.ActivityDownloadFormat.ORIGINAL,
+    )
     if not isinstance(raw, (bytes, bytearray)):
         raise RuntimeError(f"Unexpected download payload type for activity {activity_id}.")
     return bytes(raw)
@@ -183,9 +165,9 @@ def _upload_multipart_file(
     )
 
 
-def _fetch_garmin_json_optional(path: str, params: dict[str, Any] | None = None) -> Any | None:
+def _call_optional(fn: Callable[[], Any]) -> Any | None:
     try:
-        return garth.connectapi(path, params=params)
+        return fn()
     except Exception:
         return None
 
@@ -194,7 +176,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
     base_url = (args.app_url or os.environ.get("APP_BASE_URL", "")).rstrip("/")
     app_email = args.app_email or os.environ.get("APP_USER_EMAIL", "")
     app_password = args.app_password or os.environ.get("APP_USER_PASSWORD", "")
-    tokens_b64 = os.environ.get("GARTH_TOKENS_B64")
+    tokens_b64 = os.environ.get("GARTH_TOKENS_B64") or os.environ.get("GARMIN_TOKENS_B64")
     token_dir = Path(args.token_dir).expanduser().resolve()
 
     if not base_url or not app_email or not app_password:
@@ -206,7 +188,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
     tmp_ctx: tempfile.TemporaryDirectory[str] | None = None
     try:
-        tmp_ctx = _resume_garth(token_dir, tokens_b64)
+        garmin_client, tmp_ctx = _resume_garmin(token_dir, tokens_b64)
     except Exception as exc:
         print(f"Garmin session error: {exc}. Re-run `login` to refresh tokens.", file=sys.stderr)
         if tmp_ctx is not None:
@@ -218,7 +200,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         _app_login(session, base_url, app_email, app_password)
 
         # 1. Sync recent workout archives (.zip containing native .fit)
-        activities = _fetch_recent_activities(args.days)
+        activities = _fetch_recent_activities(garmin_client, args.days)
         downloaded: list[tuple[int, str, bytes, str]] = []
         skipped_oversize = 0
 
@@ -226,7 +208,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
             act_id = act.get("activityId")
             if not isinstance(act_id, int):
                 continue
-            raw_zip = _download_activity_archive(act_id)
+            raw_zip = _download_activity_archive(garmin_client, act_id)
             if len(raw_zip) > VERCEL_SAFE_UPLOAD_BYTES:
                 skipped_oversize += 1
                 print(f"Skipped activity {act_id}: archive size {len(raw_zip)} bytes exceeds 4 MB limit.")
@@ -261,8 +243,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 workout_failures += 1
                 print(f"Workout upload failed for activity {act_id}: HTTP {resp.status_code}", file=sys.stderr)
 
-        # 2. Sync rolling daily wellness payloads (UDS, sleep, HRV when supported)
-        display_name = garth.client.username
+        # 2. Sync rolling daily wellness payloads (UDS, sleep, HRV)
         today = dt.datetime.now(dt.timezone.utc).date()
         biometrics_uploaded = 0
         biometrics_failures = 0
@@ -270,10 +251,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         for offset in range(args.biometrics_days):
             day_str = (today - dt.timedelta(days=offset)).isoformat()
 
-            uds_payload = _fetch_garmin_json_optional(
-                f"/usersummary-service/usersummary/daily/{display_name}",
-                params={"calendarDate": day_str},
-            )
+            uds_payload = _call_optional(lambda d=day_str: garmin_client.get_user_summary(d))
             if isinstance(uds_payload, dict) and uds_payload:
                 uds_bytes = json.dumps([uds_payload]).encode("utf-8")
                 resp = _upload_multipart_file(
@@ -289,10 +267,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     biometrics_failures += 1
                     print(f"UDS upload failed for {day_str}: HTTP {resp.status_code}", file=sys.stderr)
 
-            sleep_payload = _fetch_garmin_json_optional(
-                f"/wellness-service/wellness/dailySleepData/{display_name}",
-                params={"date": day_str, "nonSleepBufferMinutes": 60},
-            )
+            sleep_payload = _call_optional(lambda d=day_str: garmin_client.get_sleep_data(d))
             if isinstance(sleep_payload, dict) and sleep_payload.get("dailySleepDTO"):
                 sleep_bytes = json.dumps([sleep_payload]).encode("utf-8")
                 resp = _upload_multipart_file(
@@ -308,7 +283,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     biometrics_failures += 1
                     print(f"Sleep upload failed for {day_str}: HTTP {resp.status_code}", file=sys.stderr)
 
-            hrv_payload = _fetch_garmin_json_optional(f"/hrv-service/hrv/{day_str}")
+            hrv_payload = _call_optional(lambda d=day_str: garmin_client.get_hrv_data(d))
             if isinstance(hrv_payload, dict) and hrv_payload.get("hrvSummary"):
                 hrv_bytes = json.dumps([hrv_payload.get("hrvSummary")]).encode("utf-8")
                 resp = _upload_multipart_file(
@@ -349,13 +324,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    login_parser = subparsers.add_parser("login", help="Sign in to Garmin Connect and save OAuth tokens.")
+    login_parser = subparsers.add_parser("login", help="Sign in to Garmin Connect and save tokens.")
     login_parser.add_argument("--email", help="Garmin Connect email (prompted if omitted).")
     login_parser.add_argument("--password", help="Garmin Connect password (prompted if omitted).")
     login_parser.add_argument(
         "--token-dir",
         default=str(DEFAULT_TOKEN_DIR),
-        help=f"Directory to store garth tokens (default: {DEFAULT_TOKEN_DIR}).",
+        help=f"Directory to store Garmin tokens (default: {DEFAULT_TOKEN_DIR}).",
     )
     login_parser.add_argument(
         "--export-b64",
@@ -375,7 +350,7 @@ def build_parser() -> argparse.ArgumentParser:
     sync_parser.add_argument(
         "--token-dir",
         default=str(DEFAULT_TOKEN_DIR),
-        help=f"Directory containing garth tokens if GARTH_TOKENS_B64 is unset (default: {DEFAULT_TOKEN_DIR}).",
+        help=f"Directory containing Garmin tokens if GARTH_TOKENS_B64 is unset (default: {DEFAULT_TOKEN_DIR}).",
     )
     sync_parser.add_argument("--app-url", help="Base URL of deployed garmin-fit-analytics app.")
     sync_parser.add_argument("--app-email", help="App account email.")

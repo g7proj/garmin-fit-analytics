@@ -1,2 +1,2 @@
-garth>=0.5.0
-requests>=2.32.0
+garminconnect>=0.3.0
+requests>=2.33.0
