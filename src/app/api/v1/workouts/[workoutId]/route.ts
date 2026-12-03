@@ -108,7 +108,7 @@ export async function PATCH(
     .update(updatePatch)
     .eq("id", workoutId)
     .eq("user_id", user.id)
-    .select("id, title, session_rpe, notes")
+    .select("id, title, session_rpe, notes, weather_temp_c, weather_humidity_pct, weather_wind_mps, weather_condition")
     .maybeSingle();
 
   if (updateError || !updated) {

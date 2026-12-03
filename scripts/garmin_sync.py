@@ -365,23 +365,26 @@ def cmd_sync(args: argparse.Namespace) -> int:
         updated_workout_ids: list[str] = []
         weather_errors_all: list[str] = []
         ingest_versions: set[str] = set()
+        first_ingest_entries: Any = None
+        patch_diag: list[dict[str, Any]] = []
         activity_dates = [
             str(act.get("startTimeLocal") or act.get("startTimeGMT") or "")[:10]
             for act in activities[:6]
         ]
 
         existing_weather_missing_by_hash: dict[str, str] = {}
-        if existing_hashes:
-            dash_resp = _call_optional(lambda: session.get(f"{base_url}/api/v1/dashboard", timeout=30))
-            if dash_resp is not None and dash_resp.status_code == 200:
-                dash_json = dash_resp.json()
-                for wk in dash_json.get("workouts", []):
-                    if (
-                        isinstance(wk, dict)
-                        and wk.get("id")
-                        and wk.get("source_file_hash")
-                        and wk.get("weather_temp_c") is None
-                    ):
+        dash_workouts_missing_weather: list[dict[str, Any]] = []
+        dash_resp = _call_optional(lambda: session.get(f"{base_url}/api/v1/dashboard", timeout=30))
+        if dash_resp is not None and dash_resp.status_code == 200:
+            dash_json = dash_resp.json()
+            for wk in dash_json.get("workouts", []):
+                if (
+                    isinstance(wk, dict)
+                    and wk.get("id")
+                    and wk.get("weather_temp_c") is None
+                ):
+                    dash_workouts_missing_weather.append(wk)
+                    if wk.get("source_file_hash"):
                         existing_weather_missing_by_hash[wk["source_file_hash"]] = wk["id"]
 
         for act_id, filename, raw_zip, digest in downloaded:
@@ -434,6 +437,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
             if resp.status_code in (200, 201):
                 try:
                     up_json = resp.json()
+                    if first_ingest_entries is None:
+                        first_ingest_entries = up_json.get("entries")
                     if up_json.get("ingestVersion"):
                         ingest_versions.add(str(up_json.get("ingestVersion")))
                     imported = int(up_json.get("inserted", 0))
@@ -443,9 +448,37 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     if isinstance(weather_errs, list) and weather_errs:
                         weather_errors_all.extend(str(e) for e in weather_errs)
                         print(f"Weather DB warnings for {act_id}: {weather_errs}", file=sys.stderr)
+                    entry_wids: list[str] = []
                     for ent in up_json.get("entries", []):
                         if isinstance(ent, dict) and ent.get("workoutId"):
-                            updated_workout_ids.append(str(ent["workoutId"])[:8])
+                            wid = str(ent["workoutId"])
+                            updated_workout_ids.append(wid[:8])
+                            entry_wids.append(wid)
+                    if skipped_dup > 0 and weather_patch:
+                        target_wid = entry_wids[0] if entry_wids else None
+                        if not target_wid:
+                            act_meta = next((a for a in activities if a.get("activityId") == act_id), None)
+                            act_date = str((act_meta or {}).get("startTimeLocal") or "")[:10]
+                            act_dist = float((act_meta or {}).get("distance") or 0.0)
+                            for dw in dash_workouts_missing_weather:
+                                if dw.get("local_date") == act_date and abs(float(dw.get("distance_m") or 0.0) - act_dist) < 100.0:
+                                    target_wid = str(dw["id"])
+                                    break
+                        if target_wid:
+                            p_resp = _call_optional(
+                                lambda tw=target_wid, wp=weather_patch: session.patch(
+                                    f"{base_url}/api/v1/workouts/{tw}",
+                                    json=wp,
+                                    timeout=30,
+                                )
+                            )
+                            if p_resp is not None:
+                                p_body = p_resp.json() if p_resp.headers.get("content-type", "").startswith("application/json") else {}
+                                patch_diag.append({
+                                    "wid": target_wid[:8],
+                                    "status": p_resp.status_code,
+                                    "tempC": (p_body.get("workout") or {}).get("weather_temp_c") if isinstance(p_body, dict) else None,
+                                })
                     if imported > 0:
                         workouts_uploaded += imported
                     elif skipped_dup > 0:
@@ -614,6 +647,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     "workoutFailures": workout_failures,
                     "ingestVersions": sorted(ingest_versions),
                     "updatedWorkoutIds": updated_workout_ids,
+                    "firstIngestEntries": first_ingest_entries,
+                    "patchDiag": patch_diag,
                     "weatherErrors": weather_errors_all,
                     "biometricsUploaded": biometrics_uploaded,
                     "biometricsFailures": biometrics_failures,
