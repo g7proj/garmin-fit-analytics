@@ -225,6 +225,10 @@ export type Database = {
           total_volume_load_kg?: number;
           total_sets?: number;
           total_reps?: number;
+          weather_temp_c?: number | null;
+          weather_humidity_pct?: number | null;
+          weather_wind_mps?: number | null;
+          weather_condition?: string | null;
           updated_at?: string;
         };
         Relationships: [];

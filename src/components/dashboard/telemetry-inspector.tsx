@@ -489,6 +489,16 @@ export function TelemetryInspector() {
     () => buildBodyCompositionSummary(data.dailyBiometrics, 30),
     [data.dailyBiometrics],
   );
+  const latestBioWithGarminPreds = useMemo(
+    () =>
+      data.dailyBiometrics.find(
+        (b) =>
+          b.garmin_5k_pred_sec !== null ||
+          b.garmin_10k_pred_sec !== null ||
+          b.lactate_threshold_hr_bpm !== null,
+      ) ?? null,
+    [data.dailyBiometrics],
+  );
   const racePredictions = useMemo(
     () => predictRaceTimes(runningBenchmarks, latestBio?.vo2max_running ?? null),
     [runningBenchmarks, latestBio?.vo2max_running],
@@ -1004,14 +1014,15 @@ export function TelemetryInspector() {
               benchmarks={runningBenchmarks}
               racePredictions={racePredictions}
               garminPredictions={
-                latestBio
+                latestBioWithGarminPreds
                   ? {
-                      pred5kSec: latestBio.garmin_5k_pred_sec ?? null,
-                      pred10kSec: latestBio.garmin_10k_pred_sec ?? null,
-                      predHalfSec: latestBio.garmin_half_pred_sec ?? null,
-                      predMarathonSec: latestBio.garmin_marathon_pred_sec ?? null,
-                      lthrBpm: latestBio.lactate_threshold_hr_bpm ?? null,
-                      lthrPaceSecPerKm: latestBio.lactate_threshold_pace_sec_per_km ?? null,
+                      pred5kSec: latestBioWithGarminPreds.garmin_5k_pred_sec ?? null,
+                      pred10kSec: latestBioWithGarminPreds.garmin_10k_pred_sec ?? null,
+                      predHalfSec: latestBioWithGarminPreds.garmin_half_pred_sec ?? null,
+                      predMarathonSec: latestBioWithGarminPreds.garmin_marathon_pred_sec ?? null,
+                      lthrBpm: latestBioWithGarminPreds.lactate_threshold_hr_bpm ?? null,
+                      lthrPaceSecPerKm:
+                        latestBioWithGarminPreds.lactate_threshold_pace_sec_per_km ?? null,
                     }
                   : null
               }

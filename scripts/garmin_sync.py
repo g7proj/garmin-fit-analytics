@@ -357,11 +357,42 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
         workouts_uploaded = 0
         workouts_skipped_existing = 0
+        workouts_weather_backfilled = 0
         workout_failures = 0
+
+        existing_weather_missing_by_hash: dict[str, str] = {}
+        if existing_hashes:
+            dash_resp = _call_optional(lambda: session.get(f"{base_url}/api/v1/dashboard", timeout=30))
+            if dash_resp is not None and dash_resp.status_code == 200:
+                dash_json = dash_resp.json()
+                for wk in dash_json.get("workouts", []):
+                    if (
+                        isinstance(wk, dict)
+                        and wk.get("id")
+                        and wk.get("source_file_hash")
+                        and wk.get("weather_temp_c") is None
+                    ):
+                        existing_weather_missing_by_hash[wk["source_file_hash"]] = wk["id"]
 
         for act_id, filename, raw_zip, digest in downloaded:
             if digest in existing_hashes:
                 workouts_skipped_existing += 1
+                workout_id = existing_weather_missing_by_hash.get(digest)
+                if workout_id:
+                    raw_weather = _call_optional(
+                        lambda a=act_id: garmin_client.get_activity_weather(str(a))
+                    )
+                    weather_patch = _extract_weather_patch(raw_weather)
+                    if weather_patch:
+                        patch_resp = _call_optional(
+                            lambda wid=workout_id, wp=weather_patch: session.patch(
+                                f"{base_url}/api/v1/workouts/{wid}",
+                                json=wp,
+                                timeout=30,
+                            )
+                        )
+                        if patch_resp is not None and patch_resp.status_code == 200:
+                            workouts_weather_backfilled += 1
                 continue
             raw_weather = _call_optional(lambda a=act_id: garmin_client.get_activity_weather(str(a)))
             weather_patch = _extract_weather_patch(raw_weather)
@@ -484,6 +515,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     "activitiesChecked": len(activities),
                     "workoutsUploaded": workouts_uploaded,
                     "workoutsSkippedExisting": workouts_skipped_existing,
+                    "workoutsWeatherBackfilled": workouts_weather_backfilled,
                     "workoutsSkippedOversize": skipped_oversize,
                     "workoutFailures": workout_failures,
                     "biometricsUploaded": biometrics_uploaded,

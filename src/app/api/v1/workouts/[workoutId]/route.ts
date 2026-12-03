@@ -1,12 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import type { Database } from "@/server/db/database.types";
 import { createRlsServerClient } from "@/server/supabase/server";
 
 const PatchWorkoutMetadataSchema = z
   .object({
-    title: z.string().trim().max(160).nullable(),
-    session_rpe: z.number().min(1).max(10).nullable(),
-    notes: z.string().trim().max(4000).nullable(),
+    title: z.string().trim().max(160).nullable().optional(),
+    session_rpe: z.number().min(1).max(10).nullable().optional(),
+    notes: z.string().trim().max(4000).nullable().optional(),
+    weather_temp_c: z.number().min(-60).max(65).nullable().optional(),
+    weather_humidity_pct: z.number().int().min(0).max(100).nullable().optional(),
+    weather_wind_mps: z.number().min(0).max(100).nullable().optional(),
+    weather_condition: z.string().trim().max(120).nullable().optional(),
   })
   .strict();
 
@@ -70,22 +75,37 @@ export async function PATCH(
     );
   }
 
-  const normalizedTitle =
-    parsed.data.title && parsed.data.title.length > 0 ? parsed.data.title : null;
-  const normalizedNotes =
-    parsed.data.notes && parsed.data.notes.length > 0 ? parsed.data.notes : null;
-  const normalizedRpe =
-    parsed.data.session_rpe !== null
-      ? Math.round(parsed.data.session_rpe * 10) / 10
-      : null;
+  const updatePatch: Database["public"]["Tables"]["workouts"]["Update"] = {};
+  if (parsed.data.title !== undefined) {
+    updatePatch.title =
+      parsed.data.title && parsed.data.title.length > 0 ? parsed.data.title : null;
+  }
+  if (parsed.data.notes !== undefined) {
+    updatePatch.notes =
+      parsed.data.notes && parsed.data.notes.length > 0 ? parsed.data.notes : null;
+  }
+  if (parsed.data.session_rpe !== undefined) {
+    updatePatch.session_rpe =
+      parsed.data.session_rpe !== null
+        ? Math.round(parsed.data.session_rpe * 10) / 10
+        : null;
+  }
+  if (parsed.data.weather_temp_c !== undefined) {
+    updatePatch.weather_temp_c = parsed.data.weather_temp_c;
+  }
+  if (parsed.data.weather_humidity_pct !== undefined) {
+    updatePatch.weather_humidity_pct = parsed.data.weather_humidity_pct;
+  }
+  if (parsed.data.weather_wind_mps !== undefined) {
+    updatePatch.weather_wind_mps = parsed.data.weather_wind_mps;
+  }
+  if (parsed.data.weather_condition !== undefined) {
+    updatePatch.weather_condition = parsed.data.weather_condition;
+  }
 
   const { data: updated, error: updateError } = await supabase
     .from("workouts")
-    .update({
-      title: normalizedTitle,
-      session_rpe: normalizedRpe,
-      notes: normalizedNotes,
-    })
+    .update(updatePatch)
     .eq("id", workoutId)
     .eq("user_id", user.id)
     .select("id, title, session_rpe, notes")
