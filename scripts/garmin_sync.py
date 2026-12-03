@@ -360,6 +360,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         workouts_weather_backfilled = 0
         workouts_weather_found = 0
         workout_failures = 0
+        weather_sample_diag: dict[str, Any] | None = None
 
         existing_weather_missing_by_hash: dict[str, str] = {}
         if existing_hashes:
@@ -383,6 +384,13 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     raw_weather = _call_optional(
                         lambda a=act_id: garmin_client.get_activity_weather(str(a))
                     )
+                    if weather_sample_diag is None and isinstance(raw_weather, dict) and raw_weather:
+                        weather_sample_diag = {
+                            "keys": list(raw_weather.keys())[:12],
+                            "temp": raw_weather.get("temp"),
+                            "hum": raw_weather.get("relativeHumidity"),
+                            "wind": raw_weather.get("windSpeed"),
+                        }
                     weather_patch = _extract_weather_patch(raw_weather)
                     if weather_patch:
                         patch_resp = _call_optional(
@@ -566,6 +574,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     "racePredFound": bool(race_pred_payload),
                     "snapshotFoundCount": snapshot_found_count,
                     "todayDiag": today_enriched_diag,
+                    "weatherSample": weather_sample_diag,
                 }
             )
         )

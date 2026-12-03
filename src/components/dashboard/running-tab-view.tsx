@@ -412,23 +412,31 @@ export function RunningTabView({
                           RPE {selectedWorkout.session_rpe}/10
                         </span>
                       )}
-                    {selectedWorkout.weather_temp_c !== null &&
-                      selectedWorkout.weather_temp_c !== undefined && (
-                        <span className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-xs font-medium tabular-nums text-sky-700 dark:text-sky-300">
-                          {selectedWorkout.weather_temp_c}°C
-                          {selectedWorkout.weather_humidity_pct !== null &&
+                    {(selectedWorkout.weather_temp_c !== null &&
+                      selectedWorkout.weather_temp_c !== undefined) ||
+                    selectedWorkout.weather_condition ||
+                    (selectedWorkout.weather_humidity_pct !== null &&
+                      selectedWorkout.weather_humidity_pct !== undefined) ? (
+                      <span className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-xs font-medium tabular-nums text-sky-700 dark:text-sky-300">
+                        {[
+                          selectedWorkout.weather_temp_c !== null &&
+                          selectedWorkout.weather_temp_c !== undefined
+                            ? `${selectedWorkout.weather_temp_c}°C`
+                            : null,
+                          selectedWorkout.weather_humidity_pct !== null &&
                           selectedWorkout.weather_humidity_pct !== undefined
-                            ? ` · ${selectedWorkout.weather_humidity_pct}%`
-                            : ""}
-                          {selectedWorkout.weather_wind_mps !== null &&
+                            ? `${selectedWorkout.weather_humidity_pct}%`
+                            : null,
+                          selectedWorkout.weather_wind_mps !== null &&
                           selectedWorkout.weather_wind_mps !== undefined
-                            ? ` · ${selectedWorkout.weather_wind_mps} m/s`
-                            : ""}
-                          {selectedWorkout.weather_condition
-                            ? ` · ${selectedWorkout.weather_condition}`
-                            : ""}
-                        </span>
-                      )}
+                            ? `${selectedWorkout.weather_wind_mps} m/s`
+                            : null,
+                          selectedWorkout.weather_condition ?? null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    ) : null}
                   </div>
                   <p className="mt-1 text-xs text-[var(--text-muted)]">
                     {selectedWorkout.local_date} · {selectedWorkout.timezone_iana} ·{" "}
