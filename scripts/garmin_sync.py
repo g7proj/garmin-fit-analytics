@@ -179,6 +179,19 @@ def _upload_multipart_file(
     )
 
 
+def _has_recorded_sleep(sleep_payload: Any) -> bool:
+    if not isinstance(sleep_payload, dict):
+        return False
+    dto = sleep_payload.get("dailySleepDTO")
+    if not isinstance(dto, dict) or not dto:
+        return False
+    for key in ("sleepTimeSeconds", "deepSleepSeconds", "lightSleepSeconds", "remSleepSeconds"):
+        val = dto.get(key)
+        if isinstance(val, (int, float)) and val > 0:
+            return True
+    return False
+
+
 def _call_optional(fn: Callable[[], Any]) -> Any | None:
     try:
         return fn()
@@ -282,7 +295,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     print(f"UDS upload failed for {day_str}: HTTP {resp.status_code}", file=sys.stderr)
 
             sleep_payload = _call_optional(lambda d=day_str: garmin_client.get_sleep_data(d))
-            if isinstance(sleep_payload, dict) and sleep_payload.get("dailySleepDTO"):
+            if _has_recorded_sleep(sleep_payload):
                 sleep_bytes = json.dumps([sleep_payload]).encode("utf-8")
                 resp = _upload_multipart_file(
                     session,
@@ -295,7 +308,10 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     biometrics_uploaded += 1
                 else:
                     biometrics_failures += 1
-                    print(f"Sleep upload failed for {day_str}: HTTP {resp.status_code}", file=sys.stderr)
+                    print(
+                        f"Sleep upload failed for {day_str}: HTTP {resp.status_code} ({resp.text[:200]})",
+                        file=sys.stderr,
+                    )
 
             hrv_payload = _call_optional(lambda d=day_str: garmin_client.get_hrv_data(d))
             if isinstance(hrv_payload, dict) and hrv_payload.get("hrvSummary"):
