@@ -119,10 +119,16 @@ def _map_wellness_to_uds_records(wellness_rows: list[dict[str, Any]]) -> list[di
             record["sleepScore"] = int(round(row["sleepScore"]))
         if isinstance(row.get("avgSleepingHR"), (int, float)):
             record["avgSleepHeartRate"] = row["avgSleepingHR"]
+        if isinstance(row.get("respiration"), (int, float)):
+            record["averageRespirationValue"] = row["respiration"]
+        if isinstance(row.get("spO2"), (int, float)):
+            record["averageSpO2Value"] = row["spO2"]
         if isinstance(row.get("steps"), (int, float)):
             record["totalSteps"] = int(round(row["steps"]))
         if isinstance(row.get("weight"), (int, float)):
             record["weightKg"] = row["weight"]
+        if isinstance(row.get("bodyFat"), (int, float)):
+            record["bodyFatPercentage"] = row["bodyFat"]
         if isinstance(row.get("vo2max"), (int, float)):
             record["vo2MaxValue"] = row["vo2max"]
 

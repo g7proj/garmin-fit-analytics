@@ -130,6 +130,14 @@ export function SleepTabView({
     [sleepRecords, trendWindow, targetSleepSec],
   );
 
+  const hasAnyStages = useMemo(
+    () =>
+      sleepRecords.some(
+        (s) => s.deep_sleep_sec > 0 || s.rem_sleep_sec > 0 || s.awake_sec > 0,
+      ),
+    [sleepRecords],
+  );
+
   const selectedArch = useMemo(
     () => (selectedNight ? analyzeSleepArchitecture(selectedNight) : null),
     [selectedNight],
@@ -238,7 +246,8 @@ export function SleepTabView({
               : "—"}
           </div>
           <div className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
-            WASO {chrono.avg_waso_min !== null ? `${chrono.avg_waso_min}m` : "—"}
+            WASO{" "}
+            {hasAnyStages && chrono.avg_waso_min !== null ? `${chrono.avg_waso_min}m` : "—"}
           </div>
         </article>
 
@@ -253,7 +262,11 @@ export function SleepTabView({
               : "—"}
           </div>
           <div className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
-            Deep {chrono.avg_deep_min ?? "—"}m · REM {chrono.avg_rem_min ?? "—"}m
+            {hasAnyStages
+              ? `Deep ${chrono.avg_deep_min ?? "—"}m · REM ${chrono.avg_rem_min ?? "—"}m`
+              : locale === "it"
+                ? "Solo durata (Intervals.icu)"
+                : "Duration only (Intervals.icu)"}
           </div>
         </article>
 
@@ -490,8 +503,10 @@ export function SleepTabView({
         </h3>
 
         {visibleNights.map((sleep) => {
-          const eff = computeSleepEfficiencyPct(sleep);
-          const restPct = computeRestorativeSleepPct(sleep);
+          const nightHasStages =
+            sleep.deep_sleep_sec > 0 || sleep.rem_sleep_sec > 0 || sleep.awake_sec > 0;
+          const eff = nightHasStages ? computeSleepEfficiencyPct(sleep) : null;
+          const restPct = nightHasStages ? computeRestorativeSleepPct(sleep) : null;
           return (
             <article
               key={sleep.calendar_date}

@@ -316,16 +316,23 @@ export function summarizeWellnessKpis(
       : null;
 
   const sleepWindow = windowEntries.filter((e) => e.sleep !== null);
+  const sleepWithStages = sleepWindow.filter(
+    (e) =>
+      e.sleep !== null &&
+      (e.sleep.deep_sleep_sec > 0 ||
+        e.sleep.rem_sleep_sec > 0 ||
+        e.sleep.awake_sec > 0),
+  );
   const sleep_avg_sec = meanOfValid(
     sleepWindow.map((e) => e.sleep?.total_sleep_sec),
     0,
   );
   const sleep_efficiency_avg_pct = meanOfValid(
-    sleepWindow.map((e) => e.sleep_efficiency_pct),
+    sleepWithStages.map((e) => e.sleep_efficiency_pct),
     1,
   );
   const restorative_sleep_avg_pct = meanOfValid(
-    sleepWindow.map((e) => e.restorative_sleep_pct),
+    sleepWithStages.map((e) => e.restorative_sleep_pct),
     1,
   );
 
