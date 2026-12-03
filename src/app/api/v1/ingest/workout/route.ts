@@ -150,7 +150,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           weatherPatch.weather_wind_mps !== undefined ||
           weatherPatch.weather_condition !== undefined)
       ) {
-        const { error: weatherUpdateErr } = await supabase
+        const { data: updatedRows, error: weatherUpdateErr } = await supabase
           .from("workouts")
           .update({
             weather_temp_c: weatherPatch.weather_temp_c ?? null,
@@ -159,9 +159,12 @@ export async function POST(request: Request): Promise<NextResponse> {
             weather_condition: weatherPatch.weather_condition ?? null,
           })
           .eq("id", existing.id)
-          .eq("user_id", user.id);
+          .eq("user_id", user.id)
+          .select("id");
         if (weatherUpdateErr) {
           weatherErrors.push(weatherUpdateErr.message);
+        } else if (!updatedRows || updatedRows.length === 0) {
+          weatherErrors.push(`No rows updated for workout ${existing.id}`);
         } else {
           weatherUpdatedCount += 1;
         }

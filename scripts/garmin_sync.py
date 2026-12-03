@@ -192,10 +192,9 @@ def _extract_weather_patch(raw_weather: Any) -> dict[str, Any] | None:
         unit = str(raw_weather.get("unit") or "").lower()
         if "c" in unit:
             temp_c = round(float(temp_raw), 1)
-        elif "f" in unit or float(temp_raw) > 45.0:
-            temp_c = round((float(temp_raw) - 32.0) * 5.0 / 9.0, 1)
         else:
-            temp_c = round(float(temp_raw), 1)
+            # Garmin Connect weather-service returns Fahrenheit when unit is omitted.
+            temp_c = round((float(temp_raw) - 32.0) * 5.0 / 9.0, 1)
     hum_raw = raw_weather.get("relativeHumidity")
     if hum_raw is None:
         hum_raw = raw_weather.get("humidity")
@@ -567,6 +566,27 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     biometrics_failures += 1
                     print(f"HRV upload failed for {day_str}: HTTP {resp.status_code}", file=sys.stderr)
 
+        dashboard_weather_check: list[dict[str, Any]] | None = None
+        try:
+            dash_resp = session.get(f"{base_url}/api/v1/dashboard", timeout=30)
+            if dash_resp.status_code == 200:
+                dash_json = dash_resp.json()
+                dash_workouts = dash_json.get("workouts")
+                if isinstance(dash_workouts, list):
+                    dashboard_weather_check = [
+                        {
+                            "date": w.get("local_date"),
+                            "sport": w.get("sport_category"),
+                            "tempC": w.get("weather_temp_c"),
+                            "hum": w.get("weather_humidity_pct"),
+                            "windMps": w.get("weather_wind_mps"),
+                        }
+                        for w in dash_workouts[:3]
+                        if isinstance(w, dict)
+                    ]
+        except Exception:
+            pass
+
         print(
             json.dumps(
                 {
@@ -584,6 +604,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     "snapshotFoundCount": snapshot_found_count,
                     "todayDiag": today_enriched_diag,
                     "weatherSample": weather_sample_diag,
+                    "dashboardWeatherCheck": dashboard_weather_check,
                 }
             )
         )
