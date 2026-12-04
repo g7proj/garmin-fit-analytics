@@ -12,6 +12,13 @@ const RuntimeEnvSchema = z.object({
   MAX_ARCHIVE_UPLOAD_BYTES: z.coerce.number().int().positive().default(104_857_600),
   NEXT_PUBLIC_SUPABASE_URL: z.string().url().optional(),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1).optional(),
+  GITHUB_SYNC_TOKEN: z.string().min(1).optional(),
+  GITHUB_SYNC_REPO: z
+    .string()
+    .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)
+    .optional(),
+  GITHUB_SYNC_WORKFLOW: z.string().min(1).default("garmin-sync.yml"),
+  GITHUB_SYNC_REF: z.string().min(1).default("main"),
 });
 
 export type RuntimeEnv = z.infer<typeof RuntimeEnvSchema>;

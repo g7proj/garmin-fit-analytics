@@ -299,6 +299,37 @@ def _has_recorded_sleep(sleep_payload: Any) -> bool:
     return False
 
 
+def _inspect_sleep_streams(sleep_payload: Any) -> dict[str, Any] | None:
+    """Return privacy-safe structural metadata (keys, counts, sample cadence) for intra-night arrays."""
+    if not isinstance(sleep_payload, dict):
+        return None
+    streams: dict[str, Any] = {}
+    for key, val in sleep_payload.items():
+        if isinstance(val, list) and val:
+            first_obj = next((item for item in val if isinstance(item, dict)), None)
+            entry_keys = list(first_obj.keys())[:10] if first_obj else []
+            cadence_sec: int | None = None
+            if len(val) >= 2 and isinstance(val[0], dict) and isinstance(val[1], dict):
+                t_key = next(
+                    (k for k in ("startGMT", "startTimeGMT", "gmtTimestamp", "timestampGMT") if k in val[0]),
+                    None,
+                )
+                if t_key and isinstance(val[0].get(t_key), (int, float)) and isinstance(val[1].get(t_key), (int, float)):
+                    diff = abs(float(val[1][t_key]) - float(val[0][t_key]))
+                    if diff > 1000:
+                        diff /= 1000.0
+                    cadence_sec = int(round(diff))
+            streams[key] = {
+                "count": len(val),
+                "keys": entry_keys,
+                "cadenceSec": cadence_sec,
+            }
+    return {
+        "topKeys": list(sleep_payload.keys())[:25],
+        "arrays": streams,
+    }
+
+
 def _call_optional(fn: Callable[[], Any]) -> Any | None:
     try:
         return fn()
@@ -501,6 +532,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         race_pred_payload = _call_optional(lambda: garmin_client.get_race_predictions())
         snapshot_found_count = 0
         today_enriched_diag: dict[str, Any] = {}
+        sleep_stream_diag: dict[str, Any] | None = None
 
         for offset in range(args.biometrics_days):
             day_str = (today - dt.timedelta(days=offset)).isoformat()
@@ -554,6 +586,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
             sleep_payload = _call_optional(lambda d=day_str: garmin_client.get_sleep_data(d))
             if _has_recorded_sleep(sleep_payload):
+                if sleep_stream_diag is None:
+                    sleep_stream_diag = _inspect_sleep_streams(sleep_payload)
                 dto = sleep_payload.get("dailySleepDTO", {})
                 # Enrich missing respiration, SpO2, or naps from dedicated Garmin endpoints
                 if dto.get("averageRespirationValue") is None:
@@ -656,6 +690,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     "racePredFound": bool(race_pred_payload),
                     "snapshotFoundCount": snapshot_found_count,
                     "todayDiag": today_enriched_diag,
+                    "sleepStreamDiag": sleep_stream_diag,
                     "weatherSample": weather_sample_diag,
                     "dashboardWeatherCheck": dashboard_weather_check,
                 }

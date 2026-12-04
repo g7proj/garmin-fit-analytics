@@ -48,7 +48,8 @@ export type TooltipKey =
   | "session_rpe"
   | "grade_adjusted_pace"
   | "race_predictions"
-  | "body_composition";
+  | "body_composition"
+  | "sync_garmin";
 
 export interface UiDictionary {
   readonly headerSubtitle: string;
@@ -113,6 +114,11 @@ export interface UiDictionary {
     readonly runBaselineLabel: string;
     readonly runTargetLabel: string;
     readonly syncAndExportBtn: string;
+    readonly garminSyncBtn: string;
+    readonly garminSyncQueued: string;
+    readonly garminSyncRunning: string;
+    readonly garminSyncDone: string;
+    readonly garminSyncFailed: string;
     readonly syncModalTitle: string;
     readonly coverageHeatmapTitle: string;
     readonly exportCsvBtn: string;
@@ -198,6 +204,11 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
       runBaselineLabel: "Baseline (Run A)",
       runTargetLabel: "Compare (Run B)",
       syncAndExportBtn: "Sync & Export",
+      garminSyncBtn: "Sync Garmin",
+      garminSyncQueued: "Queued...",
+      garminSyncRunning: "Syncing...",
+      garminSyncDone: "Synced",
+      garminSyncFailed: "Sync failed",
       syncModalTitle: "Sync Status & Privacy-Safe Export",
       coverageHeatmapTitle: "84-Day Telemetry Coverage",
       exportCsvBtn: "Export Daily CSV",
@@ -545,6 +556,14 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         action:
           "Avoid steep deficits during heavy running blocks; keep active energy and sleep aligned.",
       },
+      sync_garmin: {
+        title: "Garmin Connect Cloud Sync",
+        what: "Dispatches the incremental Garmin Connect sync workflow (last 7 days of activities and 5 days of sleep, HRV, and daily biometrics).",
+        howToRead:
+          "Runs typically take 1–3 minutes in the background. Automatic syncs also run twice daily at 07:00 and 20:00 UTC; a 3-minute cooldown prevents duplicate runs.",
+        action:
+          "Click Sync Garmin after finishing a workout or waking up to pull fresh data; the dashboard refreshes automatically once complete.",
+      },
     },
   },
   it: {
@@ -611,6 +630,11 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
       runBaselineLabel: "Riferimento (Corsa A)",
       runTargetLabel: "Confronto (Corsa B)",
       syncAndExportBtn: "Sync & Export",
+      garminSyncBtn: "Sincronizza Garmin",
+      garminSyncQueued: "In coda...",
+      garminSyncRunning: "Sincronizzo...",
+      garminSyncDone: "Aggiornato",
+      garminSyncFailed: "Sync fallito",
       syncModalTitle: "Stato Sync & Export Sicuro",
       coverageHeatmapTitle: "Copertura Dati Ultimi 84 Giorni",
       exportCsvBtn: "Esporta CSV Giornaliero",
@@ -957,6 +981,14 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "Oscillazioni giornaliere di ±0.5–1.5 kg dipendono da liquidi e glicogeno; confronta la media 7g vs 14g per il trend reale.",
         action:
           "Evita deficit calorici severi nei blocchi di carico intenso per non compromettere recupero e HRV.",
+      },
+      sync_garmin: {
+        title: "Sincronizzazione Garmin Connect",
+        what: "Avvia il workflow incrementale di Garmin Connect (ultimi 7 giorni di allenamenti e ultimi 5 giorni di sonno, HRV e biometria giornaliera).",
+        howToRead:
+          "Il job richiede in genere 1–3 minuti in background. La sincronizzazione automatica gira comunque ogni giorno alle 07:00 e 20:00 UTC; un cooldown di 3 minuti evita lanci doppi.",
+        action:
+          "Premi Sincronizza Garmin dopo una corsa o al risveglio per importare i nuovi dati: la dashboard si aggiorna da sola al termine.",
       },
     },
   },

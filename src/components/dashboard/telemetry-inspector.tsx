@@ -35,6 +35,7 @@ import {
   type RunningWorkoutItem,
 } from "@/components/dashboard/running-tab-view";
 import { buildSampleHybridWeek } from "@/components/dashboard/sample-hybrid-week";
+import { SyncButton } from "@/components/dashboard/sync-button";
 import { SyncCoverageModal } from "@/components/dashboard/sync-coverage-modal";
 import { SleepTabView } from "@/components/dashboard/sleep-tab-view";
 import { WellnessTabView } from "@/components/dashboard/wellness-tab-view";
@@ -596,6 +597,12 @@ export function TelemetryInspector() {
               <span>{dict.signIn}</span>
             </Link>
           )}
+
+          <SyncButton
+            isAuthenticatedDb={isAuthenticatedDb}
+            dict={dict}
+            onSyncCompleted={refreshDashboardFromDb}
+          />
 
           <label
             htmlFor="garmin-file-upload"
