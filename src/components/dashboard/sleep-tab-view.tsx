@@ -447,7 +447,18 @@ export function SleepTabView({
             </select>
           </div>
 
-          {selectedArch.segments.length > 0 ? (
+          {activeStreams ? (
+            <SleepTimelineChart
+              streams={activeStreams}
+              events={respiratory?.events ?? []}
+              hypnogramSegments={selectedArch.segments}
+              totalWindowSec={selectedArch.total_window_sec}
+              sleepStartIso={selectedArch.sleep_start_at}
+              timezoneIana={selectedArch.timezone_iana}
+              locale={locale}
+              dict={dict}
+            />
+          ) : selectedArch.segments.length > 0 ? (
             <SleepHypnogramChart
               segments={selectedArch.segments}
               totalWindowSec={selectedArch.total_window_sec}
@@ -665,19 +676,6 @@ export function SleepTabView({
                       </div>
                     </div>
                   </div>
-
-                  {activeStreams && (
-                    <SleepTimelineChart
-                      streams={activeStreams}
-                      events={respiratory?.events ?? []}
-                      hypnogramSegments={selectedArch.segments}
-                      totalWindowSec={selectedArch.total_window_sec}
-                      sleepStartIso={selectedArch.sleep_start_at}
-                      timezoneIana={selectedArch.timezone_iana}
-                      locale={locale}
-                      dict={dict}
-                    />
-                  )}
 
                   <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
                     {locale === "it"
