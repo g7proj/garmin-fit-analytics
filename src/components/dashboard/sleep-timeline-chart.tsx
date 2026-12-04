@@ -289,9 +289,19 @@ export function SleepTimelineChart({
   const toX = (sec: number) =>
     PAD_LEFT + (Math.min(totalWindowSec, Math.max(0, sec)) / totalWindowSec) * PLOT_WIDTH;
 
-  function handlePointer(clientX: number, rect: DOMRect) {
-    const relX = clientX - rect.left;
-    const svgX = (relX / Math.max(1, rect.width)) * SVG_WIDTH;
+  function handlePointer(clientX: number, clientY: number, svgEl: SVGSVGElement) {
+    let svgX: number;
+    const ctm = svgEl.getScreenCTM();
+    if (ctm) {
+      const pt = svgEl.createSVGPoint();
+      pt.x = clientX;
+      pt.y = clientY;
+      svgX = pt.matrixTransform(ctm.inverse()).x;
+    } else {
+      const rect = svgEl.getBoundingClientRect();
+      const relX = clientX - rect.left;
+      svgX = (relX / Math.max(1, rect.width)) * SVG_WIDTH;
+    }
     const ratio = Math.min(1, Math.max(0, (svgX - PAD_LEFT) / PLOT_WIDTH));
     setHoverSec(Math.round(ratio * totalWindowSec));
   }
@@ -538,16 +548,15 @@ export function SleepTimelineChart({
         <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-2">
           <svg
             viewBox={`0 0 ${SVG_WIDTH} ${svgHeight}`}
-            className="w-full touch-pan-y select-none overflow-visible"
-            style={{ height: `${Math.max(120, Math.round(svgHeight * 0.95))}px` }}
+            className="block h-auto w-full touch-pan-y select-none overflow-visible"
             role="img"
             aria-label={
               locale === "it"
                 ? "Grafico notturno integrato di fasi del sonno e biometria"
                 : "Integrated overnight sleep stages and biometric chart"
             }
-            onPointerMove={(e) => handlePointer(e.clientX, e.currentTarget.getBoundingClientRect())}
-            onPointerDown={(e) => handlePointer(e.clientX, e.currentTarget.getBoundingClientRect())}
+            onPointerMove={(e) => handlePointer(e.clientX, e.clientY, e.currentTarget)}
+            onPointerDown={(e) => handlePointer(e.clientX, e.clientY, e.currentTarget)}
             onPointerLeave={() => setHoverSec(null)}
           >
             {/* Stage-colored vertical backdrop bands inside overlay plot */}
