@@ -50,22 +50,37 @@ export interface RespiratoryScreeningSummary {
   readonly events: readonly DetectedRespiratoryEvent[];
 }
 
+interface TimeValuePoint {
+  readonly t: number;
+  readonly v: number;
+}
+
+function zipTimeSeries(
+  offsets: readonly number[],
+  values: readonly number[],
+): TimeValuePoint[] {
+  const out: TimeValuePoint[] = [];
+  for (const [idx, t] of offsets.entries()) {
+    const v = values[idx];
+    if (v !== undefined) {
+      out.push({ t, v });
+    }
+  }
+  return out;
+}
+
 function percentile(values: readonly number[], p: number): number {
-  if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
   const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor((sorted.length - 1) * p)));
-  return sorted[idx] ?? 0;
+  return sorted[idx] as number;
 }
 
 function isAwakeLongBlock(
   offsetSec: number,
   hypnogram: readonly HypnogramStageDto[],
 ): boolean {
-  if (hypnogram.length === 0) return false;
-  for (let i = 0; i < hypnogram.length; i++) {
-    const curr = hypnogram[i];
-    if (!curr) continue;
-    const nextStart = hypnogram[i + 1]?.start_offset_sec ?? Number.MAX_SAFE_INTEGER;
+  for (const [idx, curr] of hypnogram.entries()) {
+    const nextStart = hypnogram[idx + 1]?.start_offset_sec ?? Number.MAX_SAFE_INTEGER;
     if (offsetSec >= curr.start_offset_sec && offsetSec < nextStart) {
       return curr.stage === "awake" && nextStart - curr.start_offset_sec > 300;
     }
@@ -78,99 +93,69 @@ function hasStageTransitionNear(
   endSec: number,
   hypnogram: readonly HypnogramStageDto[],
 ): boolean {
-  for (const st of hypnogram) {
-    if (
+  return hypnogram.some(
+    (st) =>
       (st.stage === "awake" || st.stage === "light") &&
       st.start_offset_sec >= startSec &&
-      st.start_offset_sec <= endSec
-    ) {
-      return true;
-    }
-  }
-  return false;
+      st.start_offset_sec <= endSec,
+  );
 }
 
 function computeHrSurgeBpm(
   startSec: number,
   nadirSec: number,
   endSec: number,
-  hrOffsets: readonly number[],
-  hrValues: readonly number[],
+  hrPoints: readonly TimeValuePoint[],
 ): number | null {
   let minPre = Number.POSITIVE_INFINITY;
   let maxPost = Number.NEGATIVE_INFINITY;
-  let foundPre = false;
-  let foundPost = false;
 
-  for (let i = 0; i < hrOffsets.length; i++) {
-    const t = hrOffsets[i];
-    const hr = hrValues[i];
-    if (t === undefined || hr === undefined) continue;
-    if (t >= startSec - 60 && t <= nadirSec + 30) {
-      if (hr < minPre) minPre = hr;
-      foundPre = true;
+  for (const pt of hrPoints) {
+    if (pt.t >= startSec - 60 && pt.t <= nadirSec + 30 && pt.v < minPre) {
+      minPre = pt.v;
     }
-    if (t >= nadirSec && t <= endSec + 90) {
-      if (hr > maxPost) maxPost = hr;
-      foundPost = true;
+    if (pt.t >= nadirSec && pt.t <= endSec + 90 && pt.v > maxPost) {
+      maxPost = pt.v;
     }
   }
 
-  if (!foundPre || !foundPost) return null;
-  const delta = Math.round(maxPost - minPre);
-  return delta > 0 ? delta : 0;
+  if (!Number.isFinite(minPre) || !Number.isFinite(maxPost)) return null;
+  return Math.max(0, Math.round(maxPost - minPre));
 }
 
 function hasHighMovementInWindow(
   winStart: number,
   winEnd: number,
-  moveOffsets: readonly number[],
-  moveLevels: readonly number[],
+  movePoints: readonly TimeValuePoint[],
   threshold: number,
 ): boolean {
   if (threshold <= 0) return false;
-  for (let i = 0; i < moveOffsets.length; i++) {
-    const t = moveOffsets[i];
-    const lvl = moveLevels[i];
-    if (t === undefined || lvl === undefined) continue;
-    if (t >= winStart && t <= winEnd && lvl > threshold) {
-      return true;
-    }
-  }
-  return false;
+  return movePoints.some((pt) => pt.t >= winStart && pt.t <= winEnd && pt.v > threshold);
 }
 
-function computeCvhrIndexPerHour(
-  hrOffsets: readonly number[],
-  hrValues: readonly number[],
-): number | null {
-  if (hrOffsets.length < 10 || hrValues.length < 10) return null;
-  const firstT = hrOffsets[0] ?? 0;
-  const lastT = hrOffsets[hrOffsets.length - 1] ?? 0;
-  const spanHours = (lastT - firstT) / 3600;
+function computeCvhrIndexPerHour(hrPoints: readonly TimeValuePoint[]): number | null {
+  if (hrPoints.length < 10) return null;
+  const firstPt = hrPoints[0];
+  const lastPt = hrPoints[hrPoints.length - 1];
+  if (!firstPt || !lastPt) return null;
+  const spanHours = (lastPt.t - firstPt.t) / 3600;
   if (spanHours < 1) return null;
 
   let cycles = 0;
   let lastCycleSec = -999;
 
-  for (let i = 1; i < hrOffsets.length - 1; i++) {
-    const t = hrOffsets[i] ?? 0;
-    const hr = hrValues[i] ?? 0;
-    if (t - lastCycleSec < 60) continue;
+  for (const [i, pt] of hrPoints.entries()) {
+    if (i === 0 || pt.t - lastCycleSec < 60) continue;
 
-    // Look for local trough followed by >= 6 bpm rise within 150s
-    let minRecent = hr;
-    for (let j = Math.max(0, i - 2); j <= i; j++) {
-      const prevHr = hrValues[j] ?? hr;
-      if (prevHr < minRecent) minRecent = prevHr;
+    let minRecent = pt.v;
+    for (const prev of hrPoints.slice(Math.max(0, i - 2), i + 1)) {
+      if (prev.v < minRecent) minRecent = prev.v;
     }
-    for (let k = i + 1; k < hrOffsets.length; k++) {
-      const tk = hrOffsets[k] ?? 0;
-      if (tk - t > 150) break;
-      const hrk = hrValues[k] ?? 0;
-      if (hrk - minRecent >= 6) {
+    for (const nextPt of hrPoints.slice(i + 1)) {
+      if (nextPt.t - pt.t > 150) break;
+      if (nextPt.v - minRecent >= 6) {
         cycles += 1;
-        lastCycleSec = tk;
+        lastCycleSec = nextPt.t;
         break;
       }
     }
@@ -184,10 +169,9 @@ export function analyzeSleepRespiratoryEvents(input: {
   readonly hypnogramStages: readonly HypnogramStageDto[];
 }): RespiratoryScreeningSummary {
   const streams = input.streams;
+  const hrPoints = streams ? zipTimeSeries(streams.hr_offset_sec, streams.hr_bpm) : [];
+
   if (!streams || streams.spo2_offset_sec.length < 5) {
-    const cvhrOnly = streams
-      ? computeCvhrIndexPerHour(streams.hr_offset_sec, streams.hr_bpm)
-      : null;
     return {
       algorithm_version: RESPIRATORY_ALGORITHM_VERSION,
       valid_spo2_sec: 0,
@@ -195,25 +179,21 @@ export function analyzeSleepRespiratoryEvents(input: {
       spo2_t90_sec: 0,
       est_odi3_per_hour: null,
       est_odi4_per_hour: null,
-      cvhr_index_per_hour: cvhrOnly,
+      cvhr_index_per_hour: computeCvhrIndexPerHour(hrPoints),
       severity_band: "insufficient_data",
       events: [],
     };
   }
 
+  const movePoints = zipTimeSeries(streams.movement_offset_sec, streams.movement_level);
   const moveThreshold =
-    streams.movement_level.length > 0
-      ? Math.max(1.5, percentile(streams.movement_level, 0.75))
-      : 0;
+    movePoints.length > 0 ? Math.max(1.5, percentile(streams.movement_level, 0.75)) : 0;
 
-  // Build valid sleep SpO2 samples
   const samples: { t: number; spo2: number; conf: number }[] = [];
-  for (let i = 0; i < streams.spo2_offset_sec.length; i++) {
-    const t = streams.spo2_offset_sec[i];
-    const spo2 = streams.spo2_pct[i];
-    const conf = streams.spo2_confidence[i] ?? 3;
-    if (t === undefined || spo2 === undefined) continue;
-    if (isAwakeLongBlock(t, input.hypnogramStages)) continue;
+  for (const [idx, t] of streams.spo2_offset_sec.entries()) {
+    const spo2 = streams.spo2_pct[idx];
+    if (spo2 === undefined || isAwakeLongBlock(t, input.hypnogramStages)) continue;
+    const conf = streams.spo2_confidence[idx] ?? 3;
     samples.push({ t, spo2, conf });
   }
 
@@ -221,13 +201,11 @@ export function analyzeSleepRespiratoryEvents(input: {
   let spo2T90Sec = 0;
   let spo2MinPct: number | null = null;
 
-  for (let i = 0; i < samples.length; i++) {
-    const cur = samples[i];
-    if (!cur) continue;
+  for (const [idx, cur] of samples.entries()) {
     if (spo2MinPct === null || cur.spo2 < spo2MinPct) {
       spo2MinPct = cur.spo2;
     }
-    const prev = samples[i - 1];
+    const prev = samples[idx - 1];
     const stepSec = prev ? Math.min(120, Math.max(15, cur.t - prev.t)) : 60;
     validSpo2Sec += stepSec;
     if (cur.spo2 < 90) {
@@ -235,23 +213,20 @@ export function analyzeSleepRespiratoryEvents(input: {
     }
   }
 
+  const hasHigherConf = streams.spo2_confidence.some((c) => c > 1);
   const events: DetectedRespiratoryEvent[] = [];
   let i = 0;
 
   while (i < samples.length) {
     const cur = samples[i];
-    if (!cur) {
-      i++;
-      continue;
-    }
+    if (!cur) break;
 
-    // Rolling 150s baseline (90th percentile), reset across gaps > 180s
     const baselineWindow: number[] = [];
     for (let j = i - 1; j >= 0; j--) {
       const prev = samples[j];
-      if (!prev) break;
-      const gap = (samples[j + 1]?.t ?? cur.t) - prev.t;
-      if (gap > 180 || cur.t - prev.t > 150) break;
+      const next = samples[j + 1];
+      if (!prev || !next) break;
+      if (next.t - prev.t > 180 || cur.t - prev.t > 150) break;
       baselineWindow.push(prev.spo2);
     }
 
@@ -261,26 +236,23 @@ export function analyzeSleepRespiratoryEvents(input: {
     }
 
     const baseline = percentile(baselineWindow, 0.9);
-    const drop = baseline - cur.spo2;
-
-    if (drop < 3) {
+    if (baseline - cur.spo2 < 3) {
       i++;
       continue;
     }
 
-    // Track desaturation nadir & recovery up to 150s
     const startT = cur.t;
     let nadirT = cur.t;
     let nadirSpo2 = cur.spo2;
     let minConf = cur.conf;
     let endIdx = i;
+    let prevTrackedT = cur.t;
 
-    for (let k = i + 1; k < samples.length; k++) {
-      const nxt = samples[k];
-      if (!nxt) break;
-      if (nxt.t - startT > 150 || nxt.t - (samples[k - 1]?.t ?? startT) > 180) {
+    for (const [relIdx, nxt] of samples.slice(i + 1).entries()) {
+      if (nxt.t - startT > 150 || nxt.t - prevTrackedT > 180) {
         break;
       }
+      prevTrackedT = nxt.t;
       if (nxt.spo2 < nadirSpo2) {
         nadirSpo2 = nxt.spo2;
         nadirT = nxt.t;
@@ -288,7 +260,7 @@ export function analyzeSleepRespiratoryEvents(input: {
       if (nxt.conf < minConf) {
         minConf = nxt.conf;
       }
-      endIdx = k;
+      endIdx = i + 1 + relIdx;
       if (nxt.spo2 >= baseline - 1) {
         break;
       }
@@ -301,26 +273,18 @@ export function analyzeSleepRespiratoryEvents(input: {
     const movementBefore = hasHighMovementInWindow(
       startT - 75,
       startT + 15,
-      streams.movement_offset_sec,
-      streams.movement_level,
+      movePoints,
       moveThreshold,
     );
-    const lowConfidence = minConf <= 1 && streams.spo2_confidence.some((c) => c > 1);
+    const lowConfidence = minConf <= 1 && hasHigherConf;
 
-    const hrSurge = computeHrSurgeBpm(
-      startT,
-      nadirT,
-      endT,
-      streams.hr_offset_sec,
-      streams.hr_bpm,
-    );
+    const hrSurge = computeHrSurgeBpm(startT, nadirT, endT, hrPoints);
     const hasHrSurge = hrSurge !== null && hrSurge >= 6;
 
     const movementRecovery = hasHighMovementInWindow(
       nadirT,
       endT + 60,
-      streams.movement_offset_sec,
-      streams.movement_level,
+      movePoints,
       moveThreshold,
     );
     const stageArousal = hasStageTransitionNear(
@@ -377,10 +341,7 @@ export function analyzeSleepRespiratoryEvents(input: {
     validSpo2Sec >= 1800 ? Math.round((nonArtifactOdi3 / validHours) * 10) / 10 : null;
   const estOdi4PerHour =
     validSpo2Sec >= 1800 ? Math.round((nonArtifactOdi4 / validHours) * 10) / 10 : null;
-  const cvhrIndexPerHour = computeCvhrIndexPerHour(
-    streams.hr_offset_sec,
-    streams.hr_bpm,
-  );
+  const cvhrIndexPerHour = computeCvhrIndexPerHour(hrPoints);
 
   let severityBand: RespiratorySeverityBand = "insufficient_data";
   if (validSpo2Sec >= MIN_SCREENING_COVERAGE_SEC && estOdi3PerHour !== null) {

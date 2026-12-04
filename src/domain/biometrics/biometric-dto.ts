@@ -269,6 +269,10 @@ export function isDaytimeNapEpisode(
   return hourLocal >= 10 && hourLocal < 18;
 }
 
+function coalesceField<T>(a: T | null | undefined, b: T | null | undefined): T | null {
+  return a ?? b ?? null;
+}
+
 /**
  * Merges two sleep episodes mapped to the same `calendar_date`:
  * - If one is a daytime nap, adds its duration to `nap_total_sec` on the primary overnight record.
@@ -288,15 +292,17 @@ export function mergeSleepRecordDtos(
     }
     return {
       ...existing,
-      est_odi3_per_hour: incoming.est_odi3_per_hour ?? existing.est_odi3_per_hour ?? null,
-      est_odi4_per_hour: incoming.est_odi4_per_hour ?? existing.est_odi4_per_hour ?? null,
-      spo2_min_pct: incoming.spo2_min_pct ?? existing.spo2_min_pct ?? null,
-      spo2_t90_sec: incoming.spo2_t90_sec ?? existing.spo2_t90_sec ?? null,
-      cvhr_index_per_hour: incoming.cvhr_index_per_hour ?? existing.cvhr_index_per_hour ?? null,
-      valid_spo2_sec: incoming.valid_spo2_sec ?? existing.valid_spo2_sec ?? null,
-      respiratory_algorithm_version:
-        incoming.respiratory_algorithm_version ?? existing.respiratory_algorithm_version ?? null,
-      streams: incoming.streams ?? existing.streams ?? null,
+      est_odi3_per_hour: coalesceField(incoming.est_odi3_per_hour, existing.est_odi3_per_hour),
+      est_odi4_per_hour: coalesceField(incoming.est_odi4_per_hour, existing.est_odi4_per_hour),
+      spo2_min_pct: coalesceField(incoming.spo2_min_pct, existing.spo2_min_pct),
+      spo2_t90_sec: coalesceField(incoming.spo2_t90_sec, existing.spo2_t90_sec),
+      cvhr_index_per_hour: coalesceField(incoming.cvhr_index_per_hour, existing.cvhr_index_per_hour),
+      valid_spo2_sec: coalesceField(incoming.valid_spo2_sec, existing.valid_spo2_sec),
+      respiratory_algorithm_version: coalesceField(
+        incoming.respiratory_algorithm_version,
+        existing.respiratory_algorithm_version,
+      ),
+      streams: coalesceField(incoming.streams, existing.streams),
     };
   }
 
@@ -358,15 +364,17 @@ export function mergeSleepRecordDtos(
       primary.hypnogram_stages.length > 0
         ? primary.hypnogram_stages
         : secondary.hypnogram_stages,
-    est_odi3_per_hour: primary.est_odi3_per_hour ?? secondary.est_odi3_per_hour ?? null,
-    est_odi4_per_hour: primary.est_odi4_per_hour ?? secondary.est_odi4_per_hour ?? null,
-    spo2_min_pct: primary.spo2_min_pct ?? secondary.spo2_min_pct ?? null,
-    spo2_t90_sec: primary.spo2_t90_sec ?? secondary.spo2_t90_sec ?? null,
-    cvhr_index_per_hour: primary.cvhr_index_per_hour ?? secondary.cvhr_index_per_hour ?? null,
-    valid_spo2_sec: primary.valid_spo2_sec ?? secondary.valid_spo2_sec ?? null,
-    respiratory_algorithm_version:
-      primary.respiratory_algorithm_version ?? secondary.respiratory_algorithm_version ?? null,
-    streams: primary.streams ?? secondary.streams ?? undefined,
+    est_odi3_per_hour: coalesceField(primary.est_odi3_per_hour, secondary.est_odi3_per_hour),
+    est_odi4_per_hour: coalesceField(primary.est_odi4_per_hour, secondary.est_odi4_per_hour),
+    spo2_min_pct: coalesceField(primary.spo2_min_pct, secondary.spo2_min_pct),
+    spo2_t90_sec: coalesceField(primary.spo2_t90_sec, secondary.spo2_t90_sec),
+    cvhr_index_per_hour: coalesceField(primary.cvhr_index_per_hour, secondary.cvhr_index_per_hour),
+    valid_spo2_sec: coalesceField(primary.valid_spo2_sec, secondary.valid_spo2_sec),
+    respiratory_algorithm_version: coalesceField(
+      primary.respiratory_algorithm_version,
+      secondary.respiratory_algorithm_version,
+    ),
+    streams: coalesceField(primary.streams, secondary.streams),
   });
 }
 
