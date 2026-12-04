@@ -279,7 +279,25 @@ export function mergeSleepRecordDtos(
   incoming: ParsedSleepRecordDto,
 ): ParsedSleepRecordDto {
   if (existing.source_payload_hash === incoming.source_payload_hash) {
-    return existing;
+    const hasNewStreams = Boolean(incoming.streams && !existing.streams);
+    const hasNewResp = Boolean(
+      incoming.respiratory_algorithm_version && !existing.respiratory_algorithm_version,
+    );
+    if (!hasNewStreams && !hasNewResp) {
+      return existing;
+    }
+    return {
+      ...existing,
+      est_odi3_per_hour: incoming.est_odi3_per_hour ?? existing.est_odi3_per_hour ?? null,
+      est_odi4_per_hour: incoming.est_odi4_per_hour ?? existing.est_odi4_per_hour ?? null,
+      spo2_min_pct: incoming.spo2_min_pct ?? existing.spo2_min_pct ?? null,
+      spo2_t90_sec: incoming.spo2_t90_sec ?? existing.spo2_t90_sec ?? null,
+      cvhr_index_per_hour: incoming.cvhr_index_per_hour ?? existing.cvhr_index_per_hour ?? null,
+      valid_spo2_sec: incoming.valid_spo2_sec ?? existing.valid_spo2_sec ?? null,
+      respiratory_algorithm_version:
+        incoming.respiratory_algorithm_version ?? existing.respiratory_algorithm_version ?? null,
+      streams: incoming.streams ?? existing.streams ?? null,
+    };
   }
 
   const incomingIsNap = isDaytimeNapEpisode(

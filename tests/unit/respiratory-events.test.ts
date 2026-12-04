@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { SleepStreamsDtoSchema } from "@/domain/biometrics/biometric-dto";
+import {
+  mergeSleepRecordDtos,
+  SleepStreamsDtoSchema,
+} from "@/domain/biometrics/biometric-dto";
 import {
   analyzeSleepRespiratoryEvents,
   MIN_SCREENING_COVERAGE_SEC,
@@ -191,5 +194,24 @@ describe("respiratory event screening engine", () => {
     expect(rec?.spo2_min_pct).toBe(91);
     expect(rec?.est_odi3_per_hour).toBeGreaterThan(0);
     expect(rec?.respiratory_algorithm_version).toBe("1.0.0");
+
+    // Verify backfilling streams onto an existing record with the same source_payload_hash
+    if (rec) {
+      const legacyExisting = {
+        ...rec,
+        est_odi3_per_hour: null,
+        est_odi4_per_hour: null,
+        spo2_min_pct: null,
+        spo2_t90_sec: null,
+        cvhr_index_per_hour: null,
+        valid_spo2_sec: null,
+        respiratory_algorithm_version: null,
+        streams: undefined,
+      };
+      const merged = mergeSleepRecordDtos(legacyExisting, rec);
+      expect(merged.streams?.spo2_pct).toHaveLength(300);
+      expect(merged.respiratory_algorithm_version).toBe("1.0.0");
+      expect(merged.spo2_min_pct).toBe(91);
+    }
   });
 });

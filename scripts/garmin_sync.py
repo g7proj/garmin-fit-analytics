@@ -623,6 +623,12 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 )
                 if resp.status_code in (200, 201):
                     biometrics_uploaded += 1
+                    try:
+                        b_json = resp.json()
+                        if b_json.get("dbErrors"):
+                            print(f"Sleep DB warnings ({day_str}): {b_json['dbErrors']}", file=sys.stderr)
+                    except Exception:
+                        pass
                 else:
                     biometrics_failures += 1
                     print(
@@ -642,6 +648,12 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 )
                 if resp.status_code in (200, 201):
                     biometrics_uploaded += 1
+                    try:
+                        b_json = resp.json()
+                        if b_json.get("dbErrors"):
+                            print(f"HRV DB warnings ({day_str}): {b_json['dbErrors']}", file=sys.stderr)
+                    except Exception:
+                        pass
                 else:
                     biometrics_failures += 1
                     print(f"HRV upload failed for {day_str}: HTTP {resp.status_code}", file=sys.stderr)
