@@ -1,15 +1,23 @@
 "use client";
 
 import { MoonStar } from "lucide-react";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   BiometricTrendChart,
   SleepStagesBar,
 } from "@/components/dashboard/biometrics-charts";
 import { SleepHypnogramChart } from "@/components/dashboard/sleep-hypnogram-chart";
+import { SleepTimelineChart } from "@/components/dashboard/sleep-timeline-chart";
 import type { Locale, UiDictionary } from "@/components/ui/i18n";
 import { MetricTooltip } from "@/components/ui/metric-tooltip";
-import type { ParsedSleepRecordDto } from "@/domain/biometrics/biometric-dto";
+import type {
+  ParsedSleepRecordDto,
+  SleepStreamsDto,
+} from "@/domain/biometrics/biometric-dto";
+import {
+  analyzeSleepRespiratoryEvents,
+  type RespiratorySeverityBand,
+} from "@/domain/biometrics/respiratory-events";
 import {
   analyzeSleepArchitecture,
   summarizeSleepChronobiology,
@@ -26,6 +34,7 @@ interface SleepTabViewProps {
   readonly trendSeries: readonly DailyTrendPoint[];
   readonly trendWindow: 7 | 30;
   readonly onTrendWindowChange: (days: 7 | 30) => void;
+  readonly isAuthenticatedDb?: boolean;
   readonly locale: Locale;
   readonly dict: UiDictionary;
 }
@@ -79,6 +88,7 @@ export function SleepTabView({
   trendSeries,
   trendWindow,
   onTrendWindowChange,
+  isAuthenticatedDb = false,
   locale,
   dict,
 }: SleepTabViewProps) {
@@ -89,6 +99,10 @@ export function SleepTabView({
   );
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_NIGHTS);
+  const [streamsByDate, setStreamsByDate] = useState<
+    Record<string, SleepStreamsDto | null>
+  >({});
+  const [loadingStreamsDate, setLoadingStreamsDate] = useState<string | null>(null);
 
   function updateSleepTarget(hours: 7 | 7.5 | 8) {
     try {
@@ -142,6 +156,93 @@ export function SleepTabView({
     () => (selectedNight ? analyzeSleepArchitecture(selectedNight) : null),
     [selectedNight],
   );
+
+  const selectedDateKey = selectedNight?.calendar_date ?? null;
+  const cachedStreams = selectedDateKey ? streamsByDate[selectedDateKey] : undefined;
+
+  useEffect(() => {
+    if (!isAuthenticatedDb || !selectedDateKey || cachedStreams !== undefined) {
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      setLoadingStreamsDate(selectedDateKey);
+      void fetch(`/api/v1/sleep/${encodeURIComponent(selectedDateKey)}/streams`, {
+        cache: "no-store",
+      })
+        .then((res) => (res.ok ? res.json() : { streams: null }))
+        .then((json: { streams?: SleepStreamsDto | null }) => {
+          if (!active) return;
+          setStreamsByDate((prev) => ({
+            ...prev,
+            [selectedDateKey]: json.streams ?? null,
+          }));
+        })
+        .catch(() => {
+          if (!active) return;
+          setStreamsByDate((prev) => ({
+            ...prev,
+            [selectedDateKey]: null,
+          }));
+        })
+        .finally(() => {
+          if (active) setLoadingStreamsDate(null);
+        });
+    }, 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [isAuthenticatedDb, selectedDateKey, cachedStreams]);
+
+  const activeStreams: SleepStreamsDto | null =
+    selectedNight?.streams ?? (selectedDateKey ? streamsByDate[selectedDateKey] ?? null : null);
+
+  const respiratory = useMemo(
+    () =>
+      selectedNight && activeStreams
+        ? analyzeSleepRespiratoryEvents({
+            streams: activeStreams,
+            hypnogramStages: selectedNight.hypnogram_stages,
+          })
+        : null,
+    [selectedNight, activeStreams],
+  );
+
+  function severityBadgeMeta(band: RespiratorySeverityBand): {
+    label: string;
+    className: string;
+  } {
+    switch (band) {
+      case "normal":
+        return {
+          label: locale === "it" ? "Nella norma (<5/h)" : "Normal (<5/h)",
+          className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+        };
+      case "mild":
+        return {
+          label: locale === "it" ? "Lieve (5–15/h)" : "Mild (5–15/h)",
+          className: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+        };
+      case "moderate":
+        return {
+          label: locale === "it" ? "Moderato (15–30/h)" : "Moderate (15–30/h)",
+          className: "border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-300",
+        };
+      case "severe":
+        return {
+          label: locale === "it" ? "Elevato (>=30/h)" : "Elevated (>=30/h)",
+          className: "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+        };
+      case "insufficient_data":
+        return {
+          label: locale === "it" ? "Copertura <4h" : "Coverage <4h",
+          className: "border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-muted)]",
+        };
+    }
+  }
 
   if (sortedNights.length === 0) {
     return <p className="text-sm text-[var(--text-muted)]">{dict.labels.noSleepData}</p>;
@@ -471,6 +572,122 @@ export function SleepTabView({
               </div>
             </div>
           </div>
+
+          {/* Respiratory Screening Summary Card */}
+          {(respiratory ||
+            selectedNight.respiratory_algorithm_version ||
+            loadingStreamsDate === selectedNight.calendar_date) && (
+            <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  <span>
+                    {locale === "it"
+                      ? "Screening Respiratorio Multi-Segnale"
+                      : "Multi-Signal Respiratory Screening"}
+                  </span>
+                  <MetricTooltip
+                    copy={dict.tooltips.resp_screening_overview}
+                    labels={tooltipLabels}
+                  />
+                </div>
+                {respiratory && (
+                  <span
+                    className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                      severityBadgeMeta(respiratory.severity_band).className
+                    }`}
+                  >
+                    {severityBadgeMeta(respiratory.severity_band).label}
+                  </span>
+                )}
+              </div>
+
+              {loadingStreamsDate === selectedNight.calendar_date && !activeStreams ? (
+                <div className="h-24 animate-pulse rounded-md bg-[var(--bg-surface-muted)]" />
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                    <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
+                      <div className="flex items-center gap-1 text-[var(--text-muted)]">
+                        <span>eODI₃ / eODI₄</span>
+                        <MetricTooltip
+                          copy={dict.tooltips.resp_event_odi}
+                          labels={tooltipLabels}
+                        />
+                      </div>
+                      <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                        {(respiratory?.est_odi3_per_hour ?? selectedNight.est_odi3_per_hour) ?? "—"}
+                        {" / "}
+                        {(respiratory?.est_odi4_per_hour ?? selectedNight.est_odi4_per_hour) ?? "—"}{" "}
+                        <span className="text-[11px] font-normal text-[var(--text-muted)]">/h</span>
+                      </div>
+                    </div>
+
+                    <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
+                      <div className="flex items-center gap-1 text-[var(--text-muted)]">
+                        <span>T90 · Min SpO₂</span>
+                        <MetricTooltip
+                          copy={dict.tooltips.resp_spo2_t90}
+                          labels={tooltipLabels}
+                        />
+                      </div>
+                      <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                        {Math.round(
+                          (respiratory?.spo2_t90_sec ?? selectedNight.spo2_t90_sec ?? 0) / 60,
+                        )}{" "}
+                        min · {(respiratory?.spo2_min_pct ?? selectedNight.spo2_min_pct) ?? "—"}%
+                      </div>
+                    </div>
+
+                    <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
+                      <div className="flex items-center gap-1 text-[var(--text-muted)]">
+                        <span>CVHR</span>
+                        <MetricTooltip
+                          copy={dict.tooltips.resp_cvhr}
+                          labels={tooltipLabels}
+                        />
+                      </div>
+                      <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                        {(respiratory?.cvhr_index_per_hour ?? selectedNight.cvhr_index_per_hour) ??
+                          "—"}{" "}
+                        <span className="text-[11px] font-normal text-[var(--text-muted)]">/h</span>
+                      </div>
+                    </div>
+
+                    <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
+                      <div className="text-[var(--text-muted)]">
+                        {locale === "it" ? "Copertura SpO₂" : "SpO₂ Coverage"}
+                      </div>
+                      <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                        {(
+                          (respiratory?.valid_spo2_sec ?? selectedNight.valid_spo2_sec ?? 0) / 3600
+                        ).toFixed(1)}{" "}
+                        h
+                      </div>
+                    </div>
+                  </div>
+
+                  {activeStreams && (
+                    <SleepTimelineChart
+                      streams={activeStreams}
+                      events={respiratory?.events ?? []}
+                      hypnogramSegments={selectedArch.segments}
+                      totalWindowSec={selectedArch.total_window_sec}
+                      sleepStartIso={selectedArch.sleep_start_at}
+                      timezoneIana={selectedArch.timezone_iana}
+                      locale={locale}
+                      dict={dict}
+                    />
+                  )}
+
+                  <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+                    {locale === "it"
+                      ? "Nota: screening esplorativo basato su ossimetria da polso (~1 campione/min), variazioni FC e movimento. Non misura il flusso aereo e non sostituisce una polisonnografia diagnostica."
+                      : "Note: exploratory screening from wrist pulse oximetry (~1 sample/min), HR surges, and actigraphy. Does not measure airflow and is not a clinical diagnosis."}
+                  </p>
+                </>
+              )}
+            </div>
+          )}
         </article>
       )}
 

@@ -1242,6 +1242,7 @@ export function TelemetryInspector() {
             trendSeries={trendSeries}
             trendWindow={trendWindow}
             onTrendWindowChange={setTrendWindow}
+            isAuthenticatedDb={isAuthenticatedDb}
             locale={locale}
             dict={dict}
           />

@@ -21,6 +21,36 @@ export const HypnogramStageSchema = z
   .strict();
 export type HypnogramStageDto = z.infer<typeof HypnogramStageSchema>;
 
+export const BreathingDisruptionEventSchema = z
+  .object({
+    start_offset_sec: z.number().int().nonnegative(),
+    end_offset_sec: z.number().int().nonnegative(),
+    value: z.number().nullable(),
+  })
+  .strict();
+export type BreathingDisruptionEventDto = z.infer<typeof BreathingDisruptionEventSchema>;
+
+export const SleepStreamsDtoSchema = z
+  .object({
+    hr_offset_sec: z.array(z.number().int().nonnegative()).default([]),
+    hr_bpm: z.array(z.number().int().min(20).max(220)).default([]),
+    spo2_offset_sec: z.array(z.number().int().nonnegative()).default([]),
+    spo2_pct: z.array(z.number().int().min(50).max(100)).default([]),
+    spo2_confidence: z.array(z.number().int().min(0).max(100)).default([]),
+    resp_offset_sec: z.array(z.number().int().nonnegative()).default([]),
+    resp_brpm: z.array(z.number().min(4).max(50)).default([]),
+    movement_offset_sec: z.array(z.number().int().nonnegative()).default([]),
+    movement_level: z.array(z.number().min(0).max(1000)).default([]),
+    hrv_offset_sec: z.array(z.number().int().nonnegative()).default([]),
+    hrv_ms: z.array(z.number().min(1).max(400)).default([]),
+    stress_offset_sec: z.array(z.number().int().nonnegative()).default([]),
+    stress_level: z.array(z.number().int().min(0).max(100)).default([]),
+    breathing_disruption_events: z.array(BreathingDisruptionEventSchema).default([]),
+    parser_version: z.string().min(1).default("1.0.0"),
+  })
+  .strict();
+export type SleepStreamsDto = z.infer<typeof SleepStreamsDtoSchema>;
+
 export const ParsedSleepRecordDtoSchema = z
   .object({
     calendar_date: CalendarDateSchema,
@@ -43,6 +73,14 @@ export const ParsedSleepRecordDtoSchema = z
     restless_moments_count: z.number().int().nonnegative().nullable(),
     hypnogram_stages: z.array(HypnogramStageSchema),
     source_payload_hash: z.string().length(64),
+    est_odi3_per_hour: z.number().min(0).max(200).nullable().optional(),
+    est_odi4_per_hour: z.number().min(0).max(200).nullable().optional(),
+    spo2_min_pct: z.number().min(50).max(100).nullable().optional(),
+    spo2_t90_sec: z.number().int().min(0).max(86_400).nullable().optional(),
+    cvhr_index_per_hour: z.number().min(0).max(200).nullable().optional(),
+    valid_spo2_sec: z.number().int().min(0).max(86_400).nullable().optional(),
+    respiratory_algorithm_version: z.string().nullable().optional(),
+    streams: SleepStreamsDtoSchema.nullable().optional(),
   })
   .strict();
 export type ParsedSleepRecordDto = z.infer<typeof ParsedSleepRecordDtoSchema>;
@@ -302,6 +340,15 @@ export function mergeSleepRecordDtos(
       primary.hypnogram_stages.length > 0
         ? primary.hypnogram_stages
         : secondary.hypnogram_stages,
+    est_odi3_per_hour: primary.est_odi3_per_hour ?? secondary.est_odi3_per_hour ?? null,
+    est_odi4_per_hour: primary.est_odi4_per_hour ?? secondary.est_odi4_per_hour ?? null,
+    spo2_min_pct: primary.spo2_min_pct ?? secondary.spo2_min_pct ?? null,
+    spo2_t90_sec: primary.spo2_t90_sec ?? secondary.spo2_t90_sec ?? null,
+    cvhr_index_per_hour: primary.cvhr_index_per_hour ?? secondary.cvhr_index_per_hour ?? null,
+    valid_spo2_sec: primary.valid_spo2_sec ?? secondary.valid_spo2_sec ?? null,
+    respiratory_algorithm_version:
+      primary.respiratory_algorithm_version ?? secondary.respiratory_algorithm_version ?? null,
+    streams: primary.streams ?? secondary.streams ?? undefined,
   });
 }
 

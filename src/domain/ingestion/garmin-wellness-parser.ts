@@ -3,6 +3,7 @@
  */
 
 import {
+  type BreathingDisruptionEventDto,
   CalendarDateSchema,
   createEmptyDailyBiometricDto,
   type HypnogramStageDto,
@@ -13,7 +14,10 @@ import {
   type ParsedDailyBiometricDto,
   type ParsedSleepRecordDto,
   ParsedSleepRecordDtoSchema,
+  type SleepStreamsDto,
+  SleepStreamsDtoSchema,
 } from "@/domain/biometrics/biometric-dto";
+import { analyzeSleepRespiratoryEvents } from "@/domain/biometrics/respiratory-events";
 import type {
   BiometricParseResult,
   BiometricParserOptions,
@@ -125,6 +129,199 @@ function parseHypnogramLevels(
   return stages;
 }
 
+const MAX_SLEEP_STREAM_SAMPLES = 5000;
+
+function extractOffsetSeries(
+  rawArray: unknown,
+  sleepStartMs: number,
+  timeKeys: readonly string[],
+  valueKey: string,
+  minVal: number,
+  maxVal: number,
+  roundInt: boolean,
+): { offsets: number[]; values: number[] } {
+  if (!Array.isArray(rawArray)) return { offsets: [], values: [] };
+  const pairs: { offset: number; val: number }[] = [];
+
+  for (const item of rawArray) {
+    const obj = asRecord(item);
+    if (!obj) continue;
+    const rawTime = pickField(obj, timeKeys);
+    const iso = parseGarminTimestampToIso(rawTime);
+    const rawVal = asNumber(obj[valueKey]);
+    if (!iso || rawVal === null || rawVal < minVal || rawVal > maxVal) continue;
+    const offset = Math.round((new Date(iso).getTime() - sleepStartMs) / 1000);
+    if (offset < 0 || offset > 86_400) continue;
+    const val = roundInt ? Math.round(rawVal) : Math.round(rawVal * 100) / 100;
+    pairs.push({ offset, val });
+  }
+
+  pairs.sort((a, b) => a.offset - b.offset);
+  const offsets: number[] = [];
+  const values: number[] = [];
+  let prevOffset = -1;
+  for (const p of pairs) {
+    if (p.offset === prevOffset) continue;
+    prevOffset = p.offset;
+    offsets.push(p.offset);
+    values.push(p.val);
+    if (offsets.length >= MAX_SLEEP_STREAM_SAMPLES) break;
+  }
+  return { offsets, values };
+}
+
+function extractSpo2Series(
+  rawArray: unknown,
+  sleepStartMs: number,
+): { offsets: number[]; values: number[]; confidence: number[] } {
+  if (!Array.isArray(rawArray)) return { offsets: [], values: [], confidence: [] };
+  const rows: { offset: number; val: number; conf: number }[] = [];
+
+  for (const item of rawArray) {
+    const obj = asRecord(item);
+    if (!obj) continue;
+    const rawTime = pickField(obj, ["epochTimestamp", "startGMT", "startTimeGMT"]);
+    const iso = parseGarminTimestampToIso(rawTime);
+    const rawVal = asNumber(obj["spo2Reading"] ?? obj["value"]);
+    if (!iso || rawVal === null || rawVal < 50 || rawVal > 100) continue;
+    const offset = Math.round((new Date(iso).getTime() - sleepStartMs) / 1000);
+    if (offset < 0 || offset > 86_400) continue;
+    const rawConf = asNumber(obj["readingConfidence"]);
+    const conf =
+      rawConf !== null && rawConf >= 0 && rawConf <= 100 ? Math.round(rawConf) : 3;
+    rows.push({ offset, val: Math.round(rawVal), conf });
+  }
+
+  rows.sort((a, b) => a.offset - b.offset);
+  const offsets: number[] = [];
+  const values: number[] = [];
+  const confidence: number[] = [];
+  let prevOffset = -1;
+  for (const r of rows) {
+    if (r.offset === prevOffset) continue;
+    prevOffset = r.offset;
+    offsets.push(r.offset);
+    values.push(r.val);
+    confidence.push(r.conf);
+    if (offsets.length >= MAX_SLEEP_STREAM_SAMPLES) break;
+  }
+  return { offsets, values, confidence };
+}
+
+function extractBreathingDisruptions(
+  rawArray: unknown,
+  sleepStartMs: number,
+): BreathingDisruptionEventDto[] {
+  if (!Array.isArray(rawArray)) return [];
+  const events: BreathingDisruptionEventDto[] = [];
+  for (const item of rawArray) {
+    const obj = asRecord(item);
+    if (!obj) continue;
+    const startIso = parseGarminTimestampToIso(pickField(obj, ["startGMT", "startTimeGMT"]));
+    if (!startIso) continue;
+    const endIso = parseGarminTimestampToIso(pickField(obj, ["endGMT", "endTimeGMT"]));
+    const startSec = Math.max(0, Math.round((new Date(startIso).getTime() - sleepStartMs) / 1000));
+    const endSec = endIso
+      ? Math.max(startSec, Math.round((new Date(endIso).getTime() - sleepStartMs) / 1000))
+      : startSec + 30;
+    const val = asNumber(obj["value"]);
+    events.push({
+      start_offset_sec: startSec,
+      end_offset_sec: endSec,
+      value: val,
+    });
+  }
+  return events.sort((a, b) => a.start_offset_sec - b.start_offset_sec);
+}
+
+function parseSleepStreams(
+  rawObj: Record<string, unknown>,
+  sleepStartMs: number,
+): SleepStreamsDto | null {
+  const hr = extractOffsetSeries(
+    rawObj["sleepHeartRate"],
+    sleepStartMs,
+    ["startGMT", "startTimeGMT"],
+    "value",
+    20,
+    220,
+    true,
+  );
+  const spo2 = extractSpo2Series(
+    rawObj["wellnessEpochSPO2DataDTOList"],
+    sleepStartMs,
+  );
+  const resp = extractOffsetSeries(
+    rawObj["wellnessEpochRespirationDataDTOList"],
+    sleepStartMs,
+    ["startTimeGMT", "startGMT"],
+    "respirationValue",
+    4,
+    50,
+    false,
+  );
+  const move = extractOffsetSeries(
+    rawObj["sleepMovement"],
+    sleepStartMs,
+    ["startGMT", "startTimeGMT"],
+    "activityLevel",
+    0,
+    1000,
+    false,
+  );
+  const hrv = extractOffsetSeries(
+    rawObj["hrvData"],
+    sleepStartMs,
+    ["startGMT", "startTimeGMT"],
+    "value",
+    1,
+    400,
+    false,
+  );
+  const stress = extractOffsetSeries(
+    rawObj["sleepStress"],
+    sleepStartMs,
+    ["startGMT", "startTimeGMT"],
+    "value",
+    0,
+    100,
+    true,
+  );
+  const disruptions = extractBreathingDisruptions(
+    rawObj["breathingDisruptionData"],
+    sleepStartMs,
+  );
+
+  const hasAnyStream =
+    hr.offsets.length > 0 ||
+    spo2.offsets.length > 0 ||
+    resp.offsets.length > 0 ||
+    move.offsets.length > 0 ||
+    hrv.offsets.length > 0 ||
+    stress.offsets.length > 0 ||
+    disruptions.length > 0;
+
+  if (!hasAnyStream) return null;
+
+  return SleepStreamsDtoSchema.parse({
+    hr_offset_sec: hr.offsets,
+    hr_bpm: hr.values,
+    spo2_offset_sec: spo2.offsets,
+    spo2_pct: spo2.values,
+    spo2_confidence: spo2.confidence,
+    resp_offset_sec: resp.offsets,
+    resp_brpm: resp.values,
+    movement_offset_sec: move.offsets,
+    movement_level: move.values,
+    hrv_offset_sec: hrv.offsets,
+    hrv_ms: hrv.values,
+    stress_offset_sec: stress.offsets,
+    stress_level: stress.values,
+    breathing_disruption_events: disruptions,
+    parser_version: "1.0.0",
+  });
+}
+
 async function extractSleepDtoFromRecord(
   rawObj: Record<string, unknown>,
   timezoneIana: string,
@@ -200,6 +397,17 @@ async function extractSleepDtoFromRecord(
   );
   const rowHash = await computeBytesSha256Hex(rowSeedBytes);
 
+  const startMs = new Date(startIso).getTime();
+  const hypnogramStages = parseHypnogramLevels(
+    rawObj["sleepLevels"] ?? dto["sleepLevels"],
+    startMs,
+  );
+  const streams = parseSleepStreams(rawObj, startMs);
+  const respiratory = analyzeSleepRespiratoryEvents({
+    streams,
+    hypnogramStages,
+  });
+
   return ParsedSleepRecordDtoSchema.parse({
     calendar_date: calendarDate,
     sleep_start_at: startIso,
@@ -244,11 +452,16 @@ async function extractSleepDtoFromRecord(
       0,
       1000,
     ),
-    hypnogram_stages: parseHypnogramLevels(
-      rawObj["sleepLevels"] ?? dto["sleepLevels"],
-      new Date(startIso).getTime(),
-    ),
+    hypnogram_stages: hypnogramStages,
     source_payload_hash: rowHash,
+    est_odi3_per_hour: respiratory.est_odi3_per_hour,
+    est_odi4_per_hour: respiratory.est_odi4_per_hour,
+    spo2_min_pct: respiratory.spo2_min_pct,
+    spo2_t90_sec: respiratory.spo2_t90_sec,
+    cvhr_index_per_hour: respiratory.cvhr_index_per_hour,
+    valid_spo2_sec: respiratory.valid_spo2_sec,
+    respiratory_algorithm_version: streams ? respiratory.algorithm_version : null,
+    streams,
   });
 }
 

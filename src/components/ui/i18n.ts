@@ -49,7 +49,16 @@ export type TooltipKey =
   | "grade_adjusted_pace"
   | "race_predictions"
   | "body_composition"
-  | "sync_garmin";
+  | "sync_garmin"
+  | "sleep_hr_curve"
+  | "sleep_spo2_curve"
+  | "sleep_respiration_curve"
+  | "sleep_movement_curve"
+  | "sleep_hrv_curve"
+  | "resp_screening_overview"
+  | "resp_event_odi"
+  | "resp_spo2_t90"
+  | "resp_cvhr";
 
 export interface UiDictionary {
   readonly headerSubtitle: string;
@@ -564,6 +573,78 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         action:
           "Click Sync Garmin after finishing a workout or waking up to pull fresh data; the dashboard refreshes automatically once complete.",
       },
+      sleep_hr_curve: {
+        title: "Overnight Heart Rate Curve",
+        what: "Heart rate sampled every ~2 minutes throughout the night.",
+        howToRead:
+          "A steady downward slope reaching its minimum in the first half of the night indicates good parasympathetic recovery. Late-night spikes or flat elevated HR suggest incomplete recovery, late meals, alcohol, or illness.",
+        action:
+          "Scrub across the chart to correlate HR surges with sleep stages, movement, or oxygen desaturations.",
+      },
+      sleep_spo2_curve: {
+        title: "Overnight Pulse Oximetry (SpO2)",
+        what: "Blood oxygen saturation sampled roughly once per minute by your watch's optical Pulse Ox sensor.",
+        howToRead:
+          "Normal nocturnal SpO2 stays around 95–99%. Brief dips >= 3% below your rolling 2-minute baseline are flagged for respiratory screening; wrist compression or movement can cause false low readings.",
+        action:
+          "Ensure a snug watch fit above the wrist bone and check if dips coincide with HR surges rather than preceding movement.",
+      },
+      sleep_respiration_curve: {
+        title: "Overnight Respiration Rate",
+        what: "Breaths per minute (brpm) derived from heart rate variability (respiratory sinus arrhythmia).",
+        howToRead:
+          "Typical resting sleep respiration is 12–18 brpm and remains stable across the night. Persistent upward shifts (> +1.5 brpm above baseline) often precede illness or overreaching.",
+        action:
+          "Look for sudden irregularities or sustained elevation compared to your 7-day average.",
+      },
+      sleep_movement_curve: {
+        title: "Nocturnal Movement (Actigraphy)",
+        what: "Wrist accelerometry activity level recorded continuously during sleep.",
+        howToRead:
+          "Brief movement bursts normally occur during stage transitions or micro-arousals. Frequent high movement fragments deep/REM cycles and helps distinguish real desaturations from sensor-shift artifacts.",
+        action:
+          "Use movement bars to verify whether an SpO2 dip was preceded by tossing/turning (likely artifact) or followed by an arousal.",
+      },
+      sleep_hrv_curve: {
+        title: "Overnight HRV & Stress Timeline",
+        what: "5-minute rMSSD heart rate variability and Garmin physiological stress samples across the night.",
+        howToRead:
+          "HRV typically rises during deep/REM sleep as parasympathetic tone dominates. Sustained low HRV or high stress bands indicate autonomic strain.",
+        action:
+          "Prioritize easy aerobic work or rest if overnight HRV remains suppressed below your 7-day baseline.",
+      },
+      resp_screening_overview: {
+        title: "Multi-Signal Respiratory Screening (Exploratory)",
+        what: "Combines SpO2 desaturations (>= 3% / >= 4%), Cyclic Variation of Heart Rate (CVHR), and movement/stage arousals to flag apnea-like patterns.",
+        howToRead:
+          "High confidence requires >= 4% desaturation corroborated by both an HR surge (>= 6 bpm) and an arousal or Garmin disruption marker. Wrist SpO2 (~1/min) cannot measure airflow and tends to underestimate brief events.",
+        action:
+          "This is an exploratory screening tool, NOT a medical diagnosis. Consult a physician for formal polysomnography if eODI3 >= 15 persists or symptoms (snoring, daytime sleepiness) occur.",
+      },
+      resp_event_odi: {
+        title: "Estimated ODI3 / ODI4 (Events per Hour)",
+        what: "Estimated Oxygen Desaturation Index: number of corroborated >= 3% (ODI3) or >= 4% (ODI4) SpO2 drops per hour of valid sleep oximetry.",
+        howToRead:
+          "Reference screening bands (require >= 4h valid SpO2): < 5/hr Normal, 5–15/hr Mild, 15–30/hr Moderate, >= 30/hr Elevated. Artifact-flagged dips are excluded from eODI3.",
+        action:
+          "Track multi-night trends rather than a single noisy night; elevated readings warrant medical evaluation.",
+      },
+      resp_spo2_t90: {
+        title: "Hypoxic Burden (T90 & Min SpO2)",
+        what: "T90 measures total minutes spent with SpO2 below 90% during sleep, alongside the lowest recorded saturation.",
+        howToRead:
+          "Healthy sleepers spend 0 minutes below 90%. Prolonged T90 indicates sustained desaturation burden beyond isolated brief dips.",
+        action:
+          "Verify watch fit first; if T90 > 0 recurs across multiple nights, discuss with a healthcare professional.",
+      },
+      resp_cvhr: {
+        title: "Cyclic Variation of Heart Rate (CVHR)",
+        what: "Counts cyclic heart rate troughs followed by >= 6 bpm surges within 25–150s, a classic autonomic signature of post-apneic arousal.",
+        howToRead:
+          "Because Garmin samples HR every ~2 minutes, CVHR serves as a supporting signal alongside SpO2 rather than a standalone detector.",
+        action:
+          "Events where both SpO2 desaturation and an HR surge align carry higher screening confidence.",
+      },
     },
   },
   it: {
@@ -989,6 +1070,78 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "Il job richiede in genere 1–3 minuti in background. La sincronizzazione automatica gira comunque ogni giorno alle 07:00 e 20:00 UTC; un cooldown di 3 minuti evita lanci doppi.",
         action:
           "Premi Sincronizza Garmin dopo una corsa o al risveglio per importare i nuovi dati: la dashboard si aggiorna da sola al termine.",
+      },
+      sleep_hr_curve: {
+        title: "Curva Frequenza Cardiaca Notturna",
+        what: "Frequenza cardiaca campionata ogni ~2 minuti durante l'intera notte.",
+        howToRead:
+          "Una discesa progressiva verso il minimo nella prima metà della notte indica buon recupero parasimpatico. Picchi tardivi o FC piatta e alta indicano stress, pasti tardivi, alcol o inizio infezione.",
+        action:
+          "Scorri sul grafico per correlare i picchi di FC con le fasi del sonno, i movimenti o eventuali desaturazioni SpO2.",
+      },
+      sleep_spo2_curve: {
+        title: "Saturazione Ossigeno Notturna (SpO2)",
+        what: "Saturazione periferica di ossigeno rilevata circa una volta al minuto dal sensore ottico Pulse Ox dell'orologio.",
+        howToRead:
+          "Valori normali restano tra 95% e 99%. Cali >= 3% rispetto alla baseline mobile dei 2 minuti precedenti attivano lo screening; movimenti del polso o pressione sul cuscino possono creare falsi cali.",
+        action:
+          "Indossa l'orologio aderente sopra l'osso del polso e verifica se i cali precedono o seguono i picchi di movimento.",
+      },
+      sleep_respiration_curve: {
+        title: "Curva Respirazione Notturna",
+        what: "Atti respiratori al minuto (brpm) stimati dalla variabilità cardiaca (aritmia sinusale respiratoria).",
+        howToRead:
+          "A riposo nel sonno varia tipicamente tra 12 e 18 brpm. Aumenti sostenuti (> +1.5 brpm rispetto alla tua media) possono anticipare malessere o sovraccarico.",
+        action:
+          "Osserva eventuali irregolarità improvvise o scostamenti rispetto alla media degli ultimi 7 giorni.",
+      },
+      sleep_movement_curve: {
+        title: "Movimento Notturno (Attigrafia)",
+        what: "Livello di attività motoria registrato dall'accelerometro al polso durante il sonno.",
+        howToRead:
+          "Brevi picchi di movimento accompagnano i normali cambi di fase o micro-risvegli. Movimenti frequenti frammentano il sonno profondo/REM e aiutano a filtrare gli artefatti SpO2.",
+        action:
+          "Usa le barre di movimento per distinguere un vero arousal post-evento da un artefatto da movimento.",
+      },
+      sleep_hrv_curve: {
+        title: "HRV & Stress Intra-Notturni",
+        what: "Campioni rMSSD ogni 5 minuti e stress fisiologico Garmin durante la notte.",
+        howToRead:
+          "L'HRV tende a salire nelle fasi profonde e REM quando prevale il sistema parasimpatico. HRV bassa o stress elevato indicano recupero incompleto.",
+        action:
+          "Riduci l'intensità dell'allenamento se l'HRV notturna resta sotto la tua fascia normale a 7 giorni.",
+      },
+      resp_screening_overview: {
+        title: "Screening Respiratorio Multi-Segnale (Esplorativo)",
+        what: "Combina desaturazioni SpO2 (>= 3% / >= 4%), variazione ciclica della FC (CVHR) e micro-risvegli motori/di fase per individuare pattern compatibili con apnee o ipopnee.",
+        howToRead:
+          "Confidenza Alta richiede calo >= 4% confermato sia da risalita FC (>= 6 bpm) sia da arousal o marcatore Garmin. La SpO2 da polso (~1/min) non misura il flusso aereo e tende a sottostimare eventi brevi.",
+        action:
+          "Strumento di screening esplorativo, NON una diagnosi medica. Se eODI3 >= 15 persiste su più notti o hai sintomi (russamento, sonnolenza diurna), consulta un medico.",
+      },
+      resp_event_odi: {
+        title: "ODI3 / ODI4 Stimato (Eventi/ora)",
+        what: "Oxygen Desaturation Index stimato: numero di cali SpO2 >= 3% (ODI3) o >= 4% (ODI4) confermati per ora di ossimetria valida.",
+        howToRead:
+          "Fasce di riferimento (richiedono >= 4h di SpO2 valida): < 5/h Nella norma, 5–15/h Lieve, 15–30/h Moderato, >= 30/h Elevato. I cali classificati come artefatti sono esclusi.",
+        action:
+          "Valuta il trend su più notti anziché una singola notte isolata; valori persistentemente elevati meritano approfondimento clinico.",
+      },
+      resp_spo2_t90: {
+        title: "Carico Ipossico (T90 & SpO2 Minima)",
+        what: "T90 misura i minuti totali trascorsi con saturazione sotto il 90% durante il sonno, insieme al valore minimo registrato.",
+        howToRead:
+          "In condizioni normali il T90 è 0 minuti. Valori elevati indicano desaturazioni prolungate oltre i singoli cali brevi.",
+        action:
+          "Controlla prima la vestibilità del cinturino; se T90 > 0 si ripete su più notti, confrontati con un medico.",
+      },
+      resp_cvhr: {
+        title: "Variazione Ciclica della FC (CVHR)",
+        what: "Conta i cicli di rallentamento seguiti da risalita FC >= 6 bpm entro 25–150s, firma autonomica tipica del micro-risveglio respiratorio.",
+        howToRead:
+          "Dato il campionamento Garmin ogni ~2 minuti, la CVHR funge da segnale di conferma insieme alla SpO2.",
+        action:
+          "Gli eventi in cui coincidono desaturazione SpO2 e picco FC hanno confidenza più alta.",
       },
     },
   },

@@ -112,7 +112,11 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     for (const incoming of parsed.sleepRecords) {
       const existing = existingByDate.get(incoming.calendar_date);
-      if (existing && existing.source_payload_hash === incoming.source_payload_hash) {
+      if (
+        existing &&
+        existing.source_payload_hash === incoming.source_payload_hash &&
+        existing.respiratory_algorithm_version !== null
+      ) {
         sleepSkippedDuplicate += 1;
         continue;
       }
@@ -143,21 +147,55 @@ export async function POST(request: Request): Promise<NextResponse> {
                 stage: st.stage,
               })),
               source_payload_hash: existing.source_payload_hash,
+              est_odi3_per_hour: existing.est_odi3_per_hour,
+              est_odi4_per_hour: existing.est_odi4_per_hour,
+              spo2_min_pct: existing.spo2_min_pct,
+              spo2_t90_sec: existing.spo2_t90_sec,
+              cvhr_index_per_hour: existing.cvhr_index_per_hour,
+              valid_spo2_sec: existing.valid_spo2_sec,
+              respiratory_algorithm_version: existing.respiratory_algorithm_version,
             },
             incoming,
           )
         : incoming;
 
-      const { error: sleepErr } = await supabase.from("sleep_records").upsert(
-        {
-          user_id: user.id,
-          ...merged,
-        },
-        { onConflict: "user_id,calendar_date" },
-      );
+      const { streams: sleepStreams, ...sleepRowFields } = merged;
+      const { data: upsertedSleep, error: sleepErr } = await supabase
+        .from("sleep_records")
+        .upsert(
+          {
+            user_id: user.id,
+            ...sleepRowFields,
+            est_odi3_per_hour: sleepRowFields.est_odi3_per_hour ?? null,
+            est_odi4_per_hour: sleepRowFields.est_odi4_per_hour ?? null,
+            spo2_min_pct: sleepRowFields.spo2_min_pct ?? null,
+            spo2_t90_sec: sleepRowFields.spo2_t90_sec ?? null,
+            cvhr_index_per_hour: sleepRowFields.cvhr_index_per_hour ?? null,
+            valid_spo2_sec: sleepRowFields.valid_spo2_sec ?? null,
+            respiratory_algorithm_version: sleepRowFields.respiratory_algorithm_version ?? null,
+          },
+          { onConflict: "user_id,calendar_date" },
+        )
+        .select("id")
+        .single();
 
-      if (!sleepErr) {
+      if (!sleepErr && upsertedSleep) {
         sleepUpserted += 1;
+        if (sleepStreams) {
+          const { error: streamErr } = await supabase.from("sleep_streams").upsert(
+            {
+              sleep_record_id: upsertedSleep.id,
+              user_id: user.id,
+              ...sleepStreams,
+            },
+            { onConflict: "sleep_record_id" },
+          );
+          if (streamErr) {
+            dbErrors.push(`sleep_streams(${incoming.calendar_date}): ${streamErr.code ?? streamErr.message}`);
+          }
+        }
+      } else if (sleepErr) {
+        dbErrors.push(`sleep_records(${incoming.calendar_date}): ${sleepErr.code ?? sleepErr.message}`);
       }
     }
   }
