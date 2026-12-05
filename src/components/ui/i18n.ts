@@ -58,7 +58,12 @@ export type TooltipKey =
   | "resp_screening_overview"
   | "resp_event_odi"
   | "resp_spo2_t90"
-  | "resp_cvhr";
+  | "resp_cvhr"
+  | "workout_pace_curve"
+  | "workout_hr_curve"
+  | "workout_altitude_curve"
+  | "workout_cadence_curve"
+  | "workout_power_curve";
 
 export interface UiDictionary {
   readonly headerSubtitle: string;
@@ -645,6 +650,46 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         action:
           "Events where both SpO2 desaturation and an HR surge align carry higher screening confidence.",
       },
+      workout_pace_curve: {
+        title: "Instantaneous Running Pace",
+        what: "Running speed converted to minutes per kilometer (min/km) along elapsed workout time.",
+        howToRead:
+          "Higher points on the chart represent faster pace (lower min/km). Useful for spotting intervals, surges, and late-run fade.",
+        action:
+          "Compare steady pace segments against heart rate: rising HR at flat pace indicates aerobic cardiac drift.",
+      },
+      workout_hr_curve: {
+        title: "Heart Rate Telemetry",
+        what: "Second-by-second or smoothed heart rate (bpm) recorded by wrist optical sensor or chest strap.",
+        howToRead:
+          "Tracks cardiovascular strain across warm-up, steady work, climbs, and intervals.",
+        action:
+          "Watch how quickly HR drops during recovery jogs or after the final rep—faster recovery signals good aerobic readiness.",
+      },
+      workout_altitude_curve: {
+        title: "Elevation Profile",
+        what: "Barometric or GPS altitude (meters above sea level) across the route.",
+        howToRead:
+          "Displayed as a shaded elevation profile behind your pace and HR lines so hills explain sudden pace drops or HR spikes.",
+        action:
+          "Check Grade Adjusted Pace (GAP) on hilly runs before judging raw pace effort.",
+      },
+      workout_cadence_curve: {
+        title: "Running Cadence",
+        what: "Step frequency measured in steps per minute (spm, both feet combined).",
+        howToRead:
+          "Most runners sit around 165–185 spm during steady running and higher during fast reps.",
+        action:
+          "Look for sharp cadence drops late in long runs, which often signal neuromuscular fatigue or walking breaks.",
+      },
+      workout_power_curve: {
+        title: "Running Power",
+        what: "Estimated mechanical power output in Watts (W) combining speed, grade, and vertical/horizontal dynamics.",
+        howToRead:
+          "Unlike pace, running power responds immediately on hills and headwinds.",
+        action:
+          "Use power to pace uphill surges evenly without redlining heart rate too early.",
+      },
     },
   },
   it: {
@@ -1142,6 +1187,46 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "Dato il campionamento Garmin ogni ~2 minuti, la CVHR funge da segnale di conferma insieme alla SpO2.",
         action:
           "Gli eventi in cui coincidono desaturazione SpO2 e picco FC hanno confidenza più alta.",
+      },
+      workout_pace_curve: {
+        title: "Passo Istantaneo di Corsa",
+        what: "Velocità convertita in minuti per chilometro (min/km) lungo il tempo trascorso.",
+        howToRead:
+          "I punti più in alto rappresentano un passo più veloce (meno min/km), utili per leggere ripetute, progressioni o cali finali.",
+        action:
+          "Confronta il passo costante con la FC: se il passo resta uguale ma la FC sale, stai osservando deriva cardiaca.",
+      },
+      workout_hr_curve: {
+        title: "Frequenza Cardiaca (bpm)",
+        what: "Tracciato della frequenza cardiaca registrata da sensore ottico da polso o fascia cardio.",
+        howToRead:
+          "Mostra lo sforzo cardiovascolare tra riscaldamento, salite, recuperi e tratti veloci.",
+        action:
+          "Osserva la rapidità con cui scende la FC nei recuperi: un recupero veloce indica buona efficienza aerobica.",
+      },
+      workout_altitude_curve: {
+        title: "Profilo Altimetrico",
+        what: "Altitudine barometrica o GPS espressa in metri sul livello del mare lungo il percorso.",
+        howToRead:
+          "Mostrata come area ombreggiata dietro le curve di passo e FC per contestualizzare salite e discese.",
+        action:
+          "Sui percorsi collinari valuta lo sforzo insieme al GAP (Passo Regolato per Pendenza).",
+      },
+      workout_cadence_curve: {
+        title: "Cadenza di Corsa",
+        what: "Frequenza dei passi espressa in passi al minuto (spm, entrambi i piedi).",
+        howToRead:
+          "Nella corsa continua oscilla tipicamente tra 165 e 185 spm, salendo nei tratti veloci.",
+        action:
+          "Un calo marcato di cadenza negli ultimi chilometri può indicare affaticamento neuromuscolare o pause al passo.",
+      },
+      workout_power_curve: {
+        title: "Potenza di Corsa (W)",
+        what: "Stima della potenza meccanica in Watt generata combinando velocità, pendenza e dinamica di corsa.",
+        howToRead:
+          "A differenza del passo, la potenza reagisce istantaneamente in salita e controvento.",
+        action:
+          "Utile per gestire gli strappi in salita senza andare fuori soglia troppo presto.",
       },
     },
   },

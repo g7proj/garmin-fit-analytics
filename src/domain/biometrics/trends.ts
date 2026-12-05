@@ -31,6 +31,7 @@ export interface DailyTrendPoint {
   readonly restingHr_bpm: number | null;
   readonly hrv_ms: number | null;
   readonly bodyBatteryWake: number | null;
+  readonly estOdi3PerHour: number | null;
 }
 
 function meanOfValid(values: readonly (number | null | undefined)[], decimals = 1): number | null {
@@ -123,6 +124,7 @@ export function buildAlignedBiometricTrendSeries(
       restingHr_bpm: bio?.resting_hr_bpm ?? null,
       hrv_ms: bio?.hrv_overnight_avg_ms ?? sleep?.avg_overnight_hrv_ms ?? null,
       bodyBatteryWake: bio?.body_battery_wake ?? null,
+      estOdi3PerHour: sleep?.est_odi3_per_hour ?? null,
     };
   });
 }

@@ -738,7 +738,11 @@ export function SleepTabView({
       )}
 
       {/* Sleep Trend Charts */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div
+        className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
+          trendSeries.some((p) => p.estOdi3PerHour !== null) ? "lg:grid-cols-3" : ""
+        }`}
+      >
         <BiometricTrendChart
           title={dict.labels.sleepDuration}
           unit="h"
@@ -759,6 +763,18 @@ export function SleepTabView({
           tooltipLabels={tooltipLabels}
           locale={locale}
         />
+        {trendSeries.some((p) => p.estOdi3PerHour !== null) && (
+          <BiometricTrendChart
+            title="eODI₃"
+            unit="/h"
+            points={trendSeries}
+            accessor={(p) => p.estOdi3PerHour}
+            strokeColor="#f43f5e"
+            tooltip={dict.tooltips.resp_event_odi}
+            tooltipLabels={tooltipLabels}
+            locale={locale}
+          />
+        )}
       </div>
     </section>
   );

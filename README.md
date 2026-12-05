@@ -5,8 +5,8 @@ Production-grade, open-source, self-hosted multi-sport and biometric analytics p
 ## Core Capabilities
 
 - **Multi-Format Garmin Ingestion & Cloud Sync:** Native decoding of Garmin `.fit`, `.tcx`, `.gpx`, `.zip` archives, and Garmin Connect wellness JSON/CSV exports with SHA-256 deduplication, weather enrichment, and an optional in-app Garmin Connect sync button (`workflow_dispatch`).
-- **Hybrid Training Analytics:** Unified tracking of running splits/pace/power/TRIMP alongside weightlifting sets, reps, load, e1RM, and session Volume Load ($\text{sets} \times \text{reps} \times \text{load}$).
-- **Sleep Architecture & Exploratory Respiratory Screening:** Daily tracking plus synchronized intra-night sleep streams (`SpO₂`, HR, respiration, actigraphy movement, HRV) overlaid onto the sleep hypnogram with toggleable layers and multi-signal respiratory event screening (`eODI₃`/`eODI₄`, `T90`, `CVHR` — exploratory screening only, not a clinical diagnosis).
+- **Hybrid Training Analytics:** Unified tracking of running splits/pace/power/TRIMP and interactive intra-run `workout_streams` timelines (pace, HR, elevation, cadence, power) alongside weightlifting sets, reps, load, e1RM, and session Volume Load ($\text{sets} \times \text{reps} \times \text{load}$).
+- **Sleep Architecture & Exploratory Respiratory Screening:** Daily tracking plus synchronized intra-night sleep streams (`SpO₂`, HR, respiration, actigraphy movement, HRV) overlaid onto the sleep hypnogram with toggleable layers, multi-night `eODI₃` trends, and multi-signal respiratory event screening (`eODI₃`/`eODI₄`, `T90`, `CVHR` — exploratory screening only, not a clinical diagnosis).
 - **Systemic Recovery & Unified Navigation:** Rolling baselines for Sleep Score, Resting HR, overnight HRV (rMSSD), Stress, Body Battery, VO2Max, and LTHR, with a consistent compact master-detail selector rail across Running, Sleep, and Daily Biometrics.
 - **Privacy-First Multi-Tenancy:** Invite-gated authentication with strict PostgreSQL Row-Level Security (`FORCE ROW LEVEL SECURITY`) isolating every tenant's health and GPS history.
 - **Mobile-First Zero-Cost Stack:** Installable PWA built with Next.js, TypeScript, Tailwind CSS, `@garmin/fitsdk`, and PostgreSQL/Supabase—engineered to run at **$0/month** on self-hosted Docker or standard cloud free tiers.
@@ -65,6 +65,7 @@ tests/
 - `GET / PUT /api/v1/profile` — Athlete physiological profile (HR zones, FTP, body mass, units, IANA timezone).
 - `GET /api/v1/dashboard` — Authenticated tenant dashboard telemetry feed (workouts, laps, strength sets, sleep, daily biometrics).
 - `GET /api/v1/sleep/[date]/streams` — Authenticated tenant intra-night sleep stream series (`hr_bpm`, `spo2_pct`, `resp_brpm`, `movement_level`, `hrv_ms`, `stress_level`, `breathing_disruption_events`).
+- `GET /api/v1/workouts/[workoutId]/streams` — Authenticated tenant intra-run GPS/telemetry series (`offset_sec`, `hr_bpm`, `speed_mps`, `cadence_spm`, `power_watts`, `altitude_m`) under RLS.
 - `PATCH /api/v1/workouts/[workoutId]` — Update workout title, RPE, notes, and weather metadata under RLS.
 - `PATCH /api/v1/workouts/[workoutId]/sets` — Inline strength-set correction with automatic e1RM & Volume Load recalculation under RLS.
 - `GET /api/v1/sync/status` · `POST /api/v1/sync/trigger` — Query status and dispatch the incremental Garmin Connect GitHub Actions sync workflow (requires optional `GITHUB_SYNC_TOKEN` & `GITHUB_SYNC_REPO`).

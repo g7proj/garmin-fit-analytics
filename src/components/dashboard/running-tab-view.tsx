@@ -6,9 +6,10 @@ import {
   Pencil,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { RecordSelectorRail } from "@/components/dashboard/record-selector-rail";
 import { RouteMap } from "@/components/dashboard/route-map";
+import { WorkoutTimelineChart } from "@/components/dashboard/workout-timeline-chart";
 import {
   formatDuration,
   formatPaceFromMps,
@@ -29,7 +30,10 @@ import {
   type RunSessionType,
 } from "@/domain/analytics/workout-detail";
 import type { HrZoneRange } from "@/domain/analytics/zone-calibration";
-import type { ParsedWorkoutDto } from "@/domain/ingestion/workout-dto";
+import type {
+  ParsedWorkoutDto,
+  ParsedWorkoutStreamsDto,
+} from "@/domain/ingestion/workout-dto";
 
 export interface RunningWorkoutItem extends ParsedWorkoutDto {
   readonly id?: string;
@@ -124,6 +128,10 @@ export function RunningTabView({
   const [draftRpe, setDraftRpe] = useState("");
   const [draftNotes, setDraftNotes] = useState("");
   const [savingJournal, setSavingJournal] = useState(false);
+  const [streamsById, setStreamsById] = useState<
+    Record<string, ParsedWorkoutStreamsDto | null>
+  >({});
+  const [loadingStreamId, setLoadingStreamId] = useState<string | null>(null);
 
   const tooltipLabels = {
     what: dict.labels.tooltipWhat,
@@ -168,6 +176,53 @@ export function RunningTabView({
     }
     return filteredWorkouts[0] ?? null;
   }, [filteredWorkouts, selectedHash]);
+
+  const selectedWorkoutId = selectedWorkout?.id ?? null;
+  const cachedWorkoutStreams = selectedWorkoutId ? streamsById[selectedWorkoutId] : undefined;
+
+  useEffect(() => {
+    if (
+      !isAuthenticatedDb ||
+      !selectedWorkoutId ||
+      selectedWorkout?.streams ||
+      cachedWorkoutStreams !== undefined
+    ) {
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      setLoadingStreamId(selectedWorkoutId);
+      void fetch(`/api/v1/workouts/${encodeURIComponent(selectedWorkoutId)}/streams`, {
+        cache: "no-store",
+      })
+        .then((res) => (res.ok ? res.json() : { streams: null }))
+        .then((json: { streams?: ParsedWorkoutStreamsDto | null }) => {
+          if (!active) return;
+          setStreamsById((prev) => ({
+            ...prev,
+            [selectedWorkoutId]: json.streams ?? null,
+          }));
+        })
+        .catch(() => {
+          if (!active) return;
+          setStreamsById((prev) => ({ ...prev, [selectedWorkoutId]: null }));
+        })
+        .finally(() => {
+          if (active) {
+            setLoadingStreamId((prev) => (prev === selectedWorkoutId ? null : prev));
+          }
+        });
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [isAuthenticatedDb, selectedWorkoutId, selectedWorkout?.streams, cachedWorkoutStreams]);
+
+  const activeWorkoutStreams = selectedWorkout
+    ? (selectedWorkout.streams ?? (selectedWorkout.id ? (streamsById[selectedWorkout.id] ?? null) : null))
+    : null;
 
   const detail = useMemo(
     () =>
@@ -643,6 +698,19 @@ export function RunningTabView({
                 />
               )}
             </article>
+
+            {/* 3b. Intra-Run Telemetry Streams Chart */}
+            {loadingStreamId === selectedWorkout.id && !activeWorkoutStreams ? (
+              <div className="h-56 animate-pulse rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]" />
+            ) : (
+              activeWorkoutStreams && (
+                <WorkoutTimelineChart
+                  streams={activeWorkoutStreams}
+                  locale={locale}
+                  dict={dict}
+                />
+              )
+            )}
 
             {/* 4. Proportional HR Zone Breakdown */}
             <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">

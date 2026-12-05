@@ -51,7 +51,7 @@ describe("Biometric Window Summary & Aligned Trend Series", () => {
 
     const sleep = [
       makeSleep("2026-11-27", 7.5, null, null),
-      makeSleep("2026-11-28", 8, 88, 70),
+      { ...makeSleep("2026-11-28", 8, 88, 70), est_odi3_per_hour: 3.4 },
       makeSleep("2026-11-29", 7, 82, 66),
     ];
     const bio = [
@@ -91,9 +91,12 @@ describe("Biometric Window Summary & Aligned Trend Series", () => {
       "2026-11-30",
     ]);
     expect(series[0]?.hrv_ms).toBeNull();
+    expect(series[0]?.estOdi3PerHour).toBeNull();
     expect(series[1]?.sleepHours).toBe(8);
+    expect(series[1]?.estOdi3PerHour).toBe(3.4);
     expect(series[2]?.hrv_ms).toBe(66);
     expect(series[3]?.sleepHours).toBeNull();
+    expect(series[3]?.estOdi3PerHour).toBeNull();
   });
 
   it("recalculates Volume Load, e1RM, and reps on inline strength-set edits", () => {
