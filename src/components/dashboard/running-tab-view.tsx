@@ -4,10 +4,10 @@ import {
   Award,
   Check,
   Pencil,
-  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { RecordSelectorRail } from "@/components/dashboard/record-selector-rail";
 import { RouteMap } from "@/components/dashboard/route-map";
 import type { Locale, UiDictionary } from "@/components/ui/i18n";
 import { MetricTooltip } from "@/components/ui/metric-tooltip";
@@ -291,26 +291,23 @@ export function RunningTabView({
   const paceSpan = Math.max(15, slowestSplitPace - fastestSplitPace);
 
   return (
-    <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-      {/* LEFT MASTER PANEL: Filters & Scrollable Workout List */}
-      <aside className="space-y-3 lg:col-span-4">
-        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--text-secondary)]">
-            <span className="inline-flex items-center gap-1.5">
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {locale === "it" ? "Filtra & Ordina" : "Filter & Sort"} ({filteredWorkouts.length})
-              </span>
-            </span>
-          </div>
-
-          <div className="mt-2.5 flex flex-wrap gap-1.5 text-xs">
+    <section className="space-y-4">
+      <RecordSelectorRail
+        title={`${dict.tabs.running} (${filteredWorkouts.length})`}
+        items={filteredWorkouts}
+        selectedKey={selectedWorkout?.source_file_hash ?? null}
+        getKey={(w) => w.source_file_hash}
+        onSelect={setSelectedHash}
+        prevLabel={locale === "it" ? "Corsa più recente" : "Newer run"}
+        nextLabel={locale === "it" ? "Corsa precedente" : "Older run"}
+        controls={
+          <div className="flex flex-wrap items-center gap-1 text-xs">
             {(["30d", "90d", "all"] as const).map((p) => (
               <button
                 key={p}
                 type="button"
                 onClick={() => setPeriodFilter(p)}
-                className={`min-h-8 rounded-md border px-2.5 font-medium transition ${
+                className={`min-h-8 rounded-md border px-2 font-medium transition ${
                   periodFilter === p
                     ? "border-indigo-500/50 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
                     : "border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-muted)]"
@@ -324,11 +321,11 @@ export function RunningTabView({
               value={distanceFilter}
               onChange={(e) => setDistanceFilter(e.target.value as DistanceFilter)}
               aria-label="Filter by distance"
-              className="min-h-8 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-2 text-xs text-[var(--text-primary)]"
+              className="min-h-8 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-1.5 text-xs text-[var(--text-primary)]"
             >
-              <option value="all">{locale === "it" ? "Ogni distanza" : "Any distance"}</option>
+              <option value="all">{locale === "it" ? "Ogni dist." : "Any dist."}</option>
               <option value="short">&lt; 6 km</option>
-              <option value="medium">6 – 12 km</option>
+              <option value="medium">6–12 km</option>
               <option value="long">&gt; 12 km</option>
             </select>
 
@@ -336,59 +333,53 @@ export function RunningTabView({
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortBy)}
               aria-label="Sort workouts"
-              className="min-h-8 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-2 text-xs text-[var(--text-primary)]"
+              className="min-h-8 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-1.5 text-xs text-[var(--text-primary)]"
             >
-              <option value="date">{locale === "it" ? "Più recenti" : "Newest"}</option>
+              <option value="date">{locale === "it" ? "Recenti" : "Newest"}</option>
               <option value="distance">{locale === "it" ? "Distanza" : "Distance"}</option>
-              <option value="pace">{locale === "it" ? "Passo veloce" : "Fastest Pace"}</option>
-              <option value="ef">{locale === "it" ? "Miglior EF" : "Best EF"}</option>
+              <option value="pace">{locale === "it" ? "Passo" : "Pace"}</option>
+              <option value="ef">EF</option>
             </select>
           </div>
-        </div>
-
-        <div className="flex gap-2 overflow-x-auto pb-1 lg:max-h-[680px] lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden">
-          {filteredWorkouts.map((w) => {
-            const isSelected = selectedWorkout?.source_file_hash === w.source_file_hash;
-            const badge = sessionBadgeMeta(classifyRunSessionType(w), locale);
-            return (
-              <button
-                key={w.source_file_hash}
-                type="button"
-                onClick={() => setSelectedHash(w.source_file_hash)}
-                className={`min-h-14 w-60 shrink-0 rounded-lg border p-3 text-left text-xs transition lg:w-full ${
-                  isSelected
-                    ? "border-indigo-500/60 bg-indigo-500/10"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="font-semibold tabular-nums text-[var(--text-primary)]">
-                    {w.local_date}
-                  </span>
-                  <span
-                    className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${badge.className}`}
-                  >
-                    {badge.label}
-                  </span>
-                </div>
-                <div className="mt-1 truncate font-medium text-[var(--text-secondary)]">
+        }
+        renderCard={(w) => {
+          const badge = sessionBadgeMeta(classifyRunSessionType(w), locale);
+          return (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-semibold tabular-nums text-[var(--text-primary)]">
+                  {w.local_date}
+                </span>
+                <span
+                  className={`truncate rounded border px-1.5 py-0.5 text-[10px] font-semibold ${badge.className}`}
+                >
+                  {badge.label}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-1 text-[11px] text-[var(--text-secondary)]">
+                <span className="truncate">
                   {w.title ?? w.sport_category.replace("_", " ")}
-                </div>
-                <div className="mt-1.5 flex items-center justify-between tabular-nums text-[var(--text-muted)]">
-                  <strong className="text-[var(--text-primary)]">
-                    {(w.distance_m / 1000).toFixed(2)} km
-                  </strong>
-                  <span>{formatPaceFromMps(w.avg_speed_mps)}</span>
-                  <span>{w.avg_hr_bpm ? `${w.avg_hr_bpm} bpm` : "—"}</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </aside>
+                </span>
+                {w.weather_temp_c !== null && w.weather_temp_c !== undefined && (
+                  <span className="shrink-0 tabular-nums text-sky-600 dark:text-sky-400">
+                    {w.weather_temp_c}°C
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center justify-between gap-1 tabular-nums text-[11px] text-[var(--text-muted)]">
+                <strong className="text-[var(--text-primary)]">
+                  {(w.distance_m / 1000).toFixed(2)} km
+                </strong>
+                <span>{formatPaceFromMps(w.avg_speed_mps)}</span>
+                <span>{w.avg_hr_bpm ? `${w.avg_hr_bpm} bpm` : "—"}</span>
+              </div>
+            </div>
+          );
+        }}
+      />
 
-      {/* RIGHT DETAIL PANEL */}
-      <div className="space-y-4 lg:col-span-8">
+      {/* DETAIL PANEL */}
+      <div className="space-y-4">
         {selectedWorkout && detail ? (
           <>
             {/* 1. Header + Subjective Journal (Title, RPE, Notes) */}

@@ -1256,6 +1256,7 @@ export function TelemetryInspector() {
             trendSeries={trendSeries}
             trendWindow={trendWindow}
             onTrendWindowChange={setTrendWindow}
+            locale={locale}
             dict={dict}
           />
         )}

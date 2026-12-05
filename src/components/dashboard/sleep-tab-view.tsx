@@ -6,6 +6,7 @@ import {
   BiometricTrendChart,
   SleepStagesBar,
 } from "@/components/dashboard/biometrics-charts";
+import { RecordSelectorRail } from "@/components/dashboard/record-selector-rail";
 import { SleepHypnogramChart } from "@/components/dashboard/sleep-hypnogram-chart";
 import { SleepTimelineChart } from "@/components/dashboard/sleep-timeline-chart";
 import type { Locale, UiDictionary } from "@/components/ui/i18n";
@@ -24,7 +25,6 @@ import {
 } from "@/domain/biometrics/sleep-architecture";
 import type { DailyTrendPoint } from "@/domain/biometrics/trends";
 import {
-  computeRestorativeSleepPct,
   computeSleepEfficiencyPct,
   summarizeWellnessKpis,
 } from "@/domain/biometrics/wellness-insights";
@@ -41,7 +41,6 @@ interface SleepTabViewProps {
 
 const SLEEP_TARGET_STORAGE_KEY = "gfa_sleep_target_hours";
 const SLEEP_TARGET_EVENT = "gfa_sleep_target_change";
-const INITIAL_VISIBLE_NIGHTS = 7;
 
 function subscribeSleepTarget(callback: () => void): () => void {
   window.addEventListener("storage", callback);
@@ -98,7 +97,6 @@ export function SleepTabView({
     getSleepTargetServerSnapshot,
   );
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_NIGHTS);
   const [streamsByDate, setStreamsByDate] = useState<
     Record<string, SleepStreamsDto | null>
   >({});
@@ -247,9 +245,6 @@ export function SleepTabView({
   if (sortedNights.length === 0) {
     return <p className="text-sm text-[var(--text-muted)]">{dict.labels.noSleepData}</p>;
   }
-
-  const visibleNights = sortedNights.slice(0, visibleCount);
-  const remainingCount = Math.max(0, sortedNights.length - visibleNights.length);
 
   const debtColorClass =
     chrono.sleep_debt_7d_sec === null
@@ -424,27 +419,80 @@ export function SleepTabView({
         </article>
       </div>
 
-      {/* PSG Hypnogram Inspector for Selected Night */}
+      {/* Compact Night Selector Rail */}
+      <RecordSelectorRail
+        title={`${dict.tabs.sleep} (${sortedNights.length})`}
+        items={sortedNights}
+        selectedKey={selectedNight?.calendar_date ?? null}
+        getKey={(s) => s.calendar_date}
+        onSelect={setSelectedDate}
+        prevLabel={locale === "it" ? "Notte più recente" : "Newer night"}
+        nextLabel={locale === "it" ? "Notte precedente" : "Older night"}
+        renderCard={(sleep) => {
+          const totalStages =
+            sleep.deep_sleep_sec +
+            sleep.light_sleep_sec +
+            sleep.rem_sleep_sec +
+            sleep.awake_sec;
+          const eff = totalStages > 0 ? computeSleepEfficiencyPct(sleep) : null;
+          return (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-semibold tabular-nums text-[var(--text-primary)]">
+                  {sleep.calendar_date}
+                </span>
+                <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-sky-700 dark:text-sky-300">
+                  {sleep.sleep_score !== null ? `Score ${sleep.sleep_score}` : "—"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-1 text-[11px] tabular-nums text-[var(--text-muted)]">
+                <strong className="text-[var(--text-primary)]">
+                  {formatDuration(sleep.total_sleep_sec)}
+                </strong>
+                <span>{eff !== null ? `Eff ${eff}%` : "—"}</span>
+                <span>
+                  {sleep.avg_spo2_pct !== null ? `${sleep.avg_spo2_pct}%` : "—"}
+                </span>
+              </div>
+              {totalStages > 0 && (
+                <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]">
+                  {[
+                    { sec: sleep.deep_sleep_sec, cls: "bg-indigo-500" },
+                    { sec: sleep.light_sleep_sec, cls: "bg-sky-500" },
+                    { sec: sleep.rem_sleep_sec, cls: "bg-emerald-400" },
+                    { sec: sleep.awake_sec, cls: "bg-amber-400" },
+                  ].map((seg, idx) =>
+                    seg.sec > 0 ? (
+                      <div
+                        key={idx}
+                        style={{ width: `${((seg.sec / totalStages) * 100).toFixed(1)}%` }}
+                        className={seg.cls}
+                      />
+                    ) : null,
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        }}
+      />
+
+      {/* PSG Hypnogram & Biometric Inspector for Selected Night */}
       {selectedNight && selectedArch && (
         <article className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-              <span>{dict.labels.sleepHypnogramTitle}</span>
+              <span>
+                {dict.labels.sleepHypnogramTitle} · {selectedNight.calendar_date}
+              </span>
               <MetricTooltip copy={dict.tooltips.sleep_hypnogram} labels={tooltipLabels} />
             </div>
-            <select
-              value={selectedNight.calendar_date}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              aria-label="Select night for hypnogram"
-              className="min-h-9 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-2.5 text-xs font-semibold text-[var(--text-primary)]"
-            >
-              {sortedNights.slice(0, 30).map((n) => (
-                <option key={n.calendar_date} value={n.calendar_date}>
-                  {n.calendar_date} · {formatDuration(n.total_sleep_sec)} (Score{" "}
-                  {n.sleep_score ?? "—"})
-                </option>
-              ))}
-            </select>
+            <span className="text-xs font-semibold tabular-nums text-[var(--text-primary)]">
+              {formatDuration(selectedNight.total_sleep_sec)}
+              {selectedNight.nap_total_sec > 0
+                ? ` (+${formatDuration(selectedNight.nap_total_sec)} nap)`
+                : ""}
+            </span>
           </div>
 
           {activeStreams ? (
@@ -709,68 +757,6 @@ export function SleepTabView({
           tooltip={dict.tooltips.sleep_score}
           tooltipLabels={tooltipLabels}
         />
-      </div>
-
-      {/* Sleep Night Log */}
-      <div className="space-y-3 pt-1">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-          {dict.labels.sleepHistoryTitle} ({sortedNights.length})
-        </h3>
-
-        {visibleNights.map((sleep) => {
-          const nightHasStages =
-            sleep.deep_sleep_sec > 0 || sleep.rem_sleep_sec > 0 || sleep.awake_sec > 0;
-          const eff = nightHasStages ? computeSleepEfficiencyPct(sleep) : null;
-          const restPct = nightHasStages ? computeRestorativeSleepPct(sleep) : null;
-          return (
-            <article
-              key={sleep.calendar_date}
-              className="space-y-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedDate(sleep.calendar_date)}
-                  className="text-sm font-semibold text-[var(--text-primary)] hover:text-indigo-600 dark:hover:text-indigo-300"
-                >
-                  {sleep.calendar_date} · {formatDuration(sleep.total_sleep_sec)}
-                  {sleep.nap_total_sec > 0 ? ` (+${formatDuration(sleep.nap_total_sec)} nap)` : ""}
-                </button>
-                <div className="flex items-center gap-2 text-xs tabular-nums">
-                  <span className="text-[var(--text-muted)]">
-                    Eff {eff !== null ? `${eff}%` : "—"} · Deep+REM{" "}
-                    {restPct !== null ? `${restPct}%` : "—"}
-                  </span>
-                  <span className="font-semibold text-sky-600 dark:text-sky-300">
-                    Score {sleep.sleep_score ?? "—"}
-                  </span>
-                </div>
-              </div>
-              <SleepStagesBar sleep={sleep} />
-            </article>
-          );
-        })}
-
-        {remainingCount > 0 && (
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => setVisibleCount((prev) => prev + 14)}
-              className="inline-flex min-h-11 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)]"
-            >
-              {dict.labels.showMoreDays} ({Math.min(14, remainingCount)})
-            </button>
-            {remainingCount > 14 && (
-              <button
-                type="button"
-                onClick={() => setVisibleCount(sortedNights.length)}
-                className="inline-flex min-h-11 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-4 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
-              >
-                {dict.labels.showAllDays} ({sortedNights.length})
-              </button>
-            )}
-          </div>
-        )}
       </div>
     </section>
   );

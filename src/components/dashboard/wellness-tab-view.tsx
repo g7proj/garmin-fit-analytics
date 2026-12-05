@@ -7,7 +7,8 @@ import {
   LoadVsRecoveryChart,
   StressBreakdownBar,
 } from "@/components/dashboard/biometrics-charts";
-import type { UiDictionary } from "@/components/ui/i18n";
+import { RecordSelectorRail } from "@/components/dashboard/record-selector-rail";
+import type { Locale, UiDictionary } from "@/components/ui/i18n";
 import { MetricTooltip } from "@/components/ui/metric-tooltip";
 import type {
   ParsedDailyBiometricDto,
@@ -30,10 +31,9 @@ interface WellnessTabViewProps {
   readonly trendSeries: readonly DailyTrendPoint[];
   readonly trendWindow: 7 | 30;
   readonly onTrendWindowChange: (days: 7 | 30) => void;
+  readonly locale?: Locale;
   readonly dict: UiDictionary;
 }
-
-const INITIAL_VISIBLE_DAYS = 7;
 
 export function WellnessTabView({
   sleepRecords,
@@ -42,9 +42,10 @@ export function WellnessTabView({
   trendSeries,
   trendWindow,
   onTrendWindowChange,
+  locale = "en",
   dict,
 }: WellnessTabViewProps) {
-  const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_DAYS);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const tooltipLabels = {
     what: dict.labels.tooltipWhat,
@@ -91,8 +92,13 @@ export function WellnessTabView({
   }
 
   const latestBio = dailyEntries[0]?.biometric ?? null;
-  const visibleEntries = dailyEntries.slice(0, visibleCount);
-  const remainingCount = Math.max(0, dailyEntries.length - visibleEntries.length);
+  const selectedEntry =
+    (selectedDate
+      ? dailyEntries.find((e) => e.calendar_date === selectedDate)
+      : undefined) ??
+    dailyEntries[0] ??
+    null;
+  const selectedBiometric = selectedEntry?.biometric ?? null;
 
   return (
     <section className="space-y-4">
@@ -199,6 +205,228 @@ export function WellnessTabView({
         </article>
       </div>
 
+      {/* Compact Daily Biometrics Selector Rail + Selected Day Inspector */}
+      <RecordSelectorRail
+        title={`${dict.labels.dailyBiometrics} (${dailyEntries.length})`}
+        items={dailyEntries}
+        selectedKey={selectedEntry?.calendar_date ?? null}
+        getKey={(e) => e.calendar_date}
+        onSelect={setSelectedDate}
+        prevLabel={locale === "it" ? "Giorno più recente" : "Newer day"}
+        nextLabel={locale === "it" ? "Giorno precedente" : "Older day"}
+        renderCard={(entry) => {
+          const b = entry.biometric;
+          if (!b) return null;
+          const bbWake = b.body_battery_wake;
+          const bbClass =
+            bbWake === null
+              ? "bg-[var(--bg-surface)] text-[var(--text-muted)]"
+              : bbWake >= 75
+                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                : bbWake >= 50
+                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  : "bg-rose-500/15 text-rose-700 dark:text-rose-300";
+          return (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-semibold tabular-nums text-[var(--text-primary)]">
+                  {entry.calendar_date}
+                </span>
+                <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${bbClass}`}>
+                  {bbWake !== null ? `BB ${bbWake}%` : "—"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-1 text-[11px] tabular-nums text-[var(--text-muted)]">
+                <span>
+                  RHR <strong className="text-[var(--text-primary)]">{b.resting_hr_bpm ?? "—"}</strong>
+                </span>
+                <span>
+                  HRV{" "}
+                  <strong className="text-[var(--text-primary)]">
+                    {b.hrv_overnight_avg_ms !== null
+                      ? `${Math.round(b.hrv_overnight_avg_ms)}ms`
+                      : "—"}
+                  </strong>
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-1 text-[11px] tabular-nums text-[var(--text-muted)]">
+                <span>Stress {b.stress_avg ?? "—"}</span>
+                <span>
+                  {b.steps_count !== null
+                    ? `${(b.steps_count / 1000).toFixed(1)}k`
+                    : "—"}
+                </span>
+              </div>
+            </div>
+          );
+        }}
+      />
+
+      {selectedEntry && selectedBiometric && (
+        <article className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+            <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+              {selectedEntry.calendar_date}
+            </h3>
+            <span className="text-xs font-medium text-[var(--text-muted)]">
+              {selectedBiometric.hrv_overnight_avg_ms !== null &&
+              selectedBiometric.hrv_status &&
+              selectedBiometric.hrv_status !== "NONE"
+                ? `${Math.round(selectedBiometric.hrv_overnight_avg_ms)} ms · ${selectedBiometric.hrv_status}`
+                : (selectedBiometric.hrv_status ?? "—")}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+            <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
+              <div className="flex items-center gap-1 text-[var(--text-muted)]">
+                <span>RHR</span>
+                <MetricTooltip copy={dict.tooltips.resting_hr} labels={tooltipLabels} />
+              </div>
+              <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                {selectedBiometric.resting_hr_bpm !== null
+                  ? `${selectedBiometric.resting_hr_bpm} bpm`
+                  : "—"}
+              </div>
+            </div>
+
+            <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
+              <div className="flex items-center gap-1 text-[var(--text-muted)]">
+                <span>HRV</span>
+                <MetricTooltip copy={dict.tooltips.overnight_hrv} labels={tooltipLabels} />
+              </div>
+              <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                {selectedBiometric.hrv_overnight_avg_ms !== null
+                  ? `${selectedBiometric.hrv_overnight_avg_ms} ms`
+                  : "—"}
+              </div>
+            </div>
+
+            <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
+              <div className="flex items-center gap-1 text-[var(--text-muted)]">
+                <span>Body Battery</span>
+                <MetricTooltip copy={dict.tooltips.body_battery_wake} labels={tooltipLabels} />
+              </div>
+              <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                {selectedBiometric.body_battery_wake !== null
+                  ? `${selectedBiometric.body_battery_wake}%`
+                  : "—"}
+              </div>
+            </div>
+
+            <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
+              <div className="flex items-center gap-1 text-[var(--text-muted)]">
+                <span>BB Net</span>
+                <MetricTooltip
+                  copy={dict.tooltips.body_battery_net}
+                  labels={tooltipLabels}
+                  align="right"
+                />
+              </div>
+              <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                {selectedEntry.body_battery_net !== null
+                  ? `${selectedEntry.body_battery_net >= 0 ? "+" : ""}${selectedEntry.body_battery_net}`
+                  : "—"}
+              </div>
+            </div>
+
+            <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
+              <div className="flex items-center gap-1 text-[var(--text-muted)]">
+                <span>Stress Avg</span>
+                <MetricTooltip copy={dict.tooltips.daily_stress} labels={tooltipLabels} />
+              </div>
+              <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                {selectedBiometric.stress_avg ?? "—"}
+              </div>
+            </div>
+
+            <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
+              <div className="flex items-center gap-1 text-[var(--text-muted)]">
+                <span>Steps</span>
+                <MetricTooltip copy={dict.tooltips.daily_steps} labels={tooltipLabels} />
+              </div>
+              <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                {selectedBiometric.steps_count?.toLocaleString() ?? "—"}
+              </div>
+            </div>
+
+            <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
+              <div className="flex items-center gap-1 text-[var(--text-muted)]">
+                <span>Mass</span>
+                <MetricTooltip copy={dict.tooltips.body_mass} labels={tooltipLabels} />
+              </div>
+              <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                {selectedBiometric.body_mass_kg !== null
+                  ? `${selectedBiometric.body_mass_kg} kg`
+                  : "—"}
+              </div>
+            </div>
+
+            <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
+              <div className="flex items-center gap-1 text-[var(--text-muted)]">
+                <span>VO2Max / HRV</span>
+                <MetricTooltip
+                  copy={dict.tooltips.vo2max_running}
+                  labels={tooltipLabels}
+                  align="right"
+                />
+              </div>
+              <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                {selectedBiometric.vo2max_running ?? "—"} ·{" "}
+                {selectedBiometric.hrv_overnight_avg_ms !== null &&
+                selectedBiometric.hrv_status &&
+                selectedBiometric.hrv_status !== "NONE"
+                  ? `${Math.round(selectedBiometric.hrv_overnight_avg_ms)} ms (${selectedBiometric.hrv_status})`
+                  : selectedBiometric.hrv_overnight_avg_ms !== null
+                    ? `${Math.round(selectedBiometric.hrv_overnight_avg_ms)} ms`
+                    : (selectedBiometric.hrv_status ?? "—")}
+              </div>
+            </div>
+          </div>
+
+          {selectedEntry.stress_breakdown && (
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)]">
+                <span>{dict.labels.stressDistribution}</span>
+                <MetricTooltip copy={dict.tooltips.stress_distribution} labels={tooltipLabels} />
+              </div>
+              <StressBreakdownBar breakdown={selectedEntry.stress_breakdown} />
+            </div>
+          )}
+
+          {(selectedBiometric.snapshot_hr_bpm !== null ||
+            selectedBiometric.lactate_threshold_hr_bpm !== null ||
+            selectedBiometric.garmin_5k_pred_sec !== null) && (
+            <div className="flex flex-wrap gap-2 border-t border-[var(--border-subtle)] pt-2 text-[11px] tabular-nums text-[var(--text-muted)]">
+              {selectedBiometric.lactate_threshold_hr_bpm !== null && (
+                <span className="rounded bg-[var(--bg-surface-muted)] px-2 py-1 text-[var(--text-secondary)]">
+                  LTHR: <strong>{selectedBiometric.lactate_threshold_hr_bpm} bpm</strong>
+                  {selectedBiometric.lactate_threshold_pace_sec_per_km !== null
+                    ? ` (${Math.floor(selectedBiometric.lactate_threshold_pace_sec_per_km / 60)}:${String(
+                        selectedBiometric.lactate_threshold_pace_sec_per_km % 60,
+                      ).padStart(2, "0")} /km)`
+                    : ""}
+                </span>
+              )}
+              {selectedBiometric.snapshot_hr_bpm !== null && (
+                <span className="rounded bg-[var(--bg-surface-muted)] px-2 py-1 text-[var(--text-secondary)]">
+                  Health Snapshot: <strong>{selectedBiometric.snapshot_hr_bpm} bpm</strong>
+                  {selectedBiometric.snapshot_hrv_ms !== null
+                    ? ` · HRV ${selectedBiometric.snapshot_hrv_ms} ms`
+                    : ""}
+                  {selectedBiometric.snapshot_respiration_brpm !== null
+                    ? ` · ${selectedBiometric.snapshot_respiration_brpm} brpm`
+                    : ""}
+                  {selectedBiometric.snapshot_spo2_pct !== null
+                    ? ` · SpO2 ${selectedBiometric.snapshot_spo2_pct}%`
+                    : ""}
+                </span>
+              )}
+            </div>
+          )}
+        </article>
+      )}
+
       {/* Biometric Trend Charts with Baseline Bands */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <BiometricTrendChart
@@ -239,198 +467,6 @@ export function WellnessTabView({
         tooltip={dict.tooltips.load_vs_recovery}
         tooltipLabels={tooltipLabels}
       />
-
-      {/* Daily Biometrics Log */}
-      <div className="space-y-3 pt-1">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-          {dict.labels.dailyBiometrics} ({dailyEntries.length})
-        </h3>
-
-        {visibleEntries.map((entry) => {
-          const biometric = entry.biometric;
-          if (!biometric) return null;
-          return (
-            <article
-              key={entry.calendar_date}
-              className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
-            >
-              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
-                <h4 className="text-sm font-semibold text-[var(--text-primary)]">
-                  {entry.calendar_date}
-                </h4>
-                <span className="text-xs font-medium text-[var(--text-muted)]">
-                  {biometric.hrv_status ?? "—"}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-                <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
-                  <div className="flex items-center gap-1 text-[var(--text-muted)]">
-                    <span>RHR</span>
-                    <MetricTooltip copy={dict.tooltips.resting_hr} labels={tooltipLabels} />
-                  </div>
-                  <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
-                    {biometric.resting_hr_bpm !== null ? `${biometric.resting_hr_bpm} bpm` : "—"}
-                  </div>
-                </div>
-
-                <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
-                  <div className="flex items-center gap-1 text-[var(--text-muted)]">
-                    <span>HRV</span>
-                    <MetricTooltip copy={dict.tooltips.overnight_hrv} labels={tooltipLabels} />
-                  </div>
-                  <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
-                    {biometric.hrv_overnight_avg_ms !== null
-                      ? `${biometric.hrv_overnight_avg_ms} ms`
-                      : "—"}
-                  </div>
-                </div>
-
-                <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
-                  <div className="flex items-center gap-1 text-[var(--text-muted)]">
-                    <span>Body Battery</span>
-                    <MetricTooltip copy={dict.tooltips.body_battery_wake} labels={tooltipLabels} />
-                  </div>
-                  <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
-                    {biometric.body_battery_wake !== null
-                      ? `${biometric.body_battery_wake}%`
-                      : "—"}
-                  </div>
-                </div>
-
-                <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
-                  <div className="flex items-center gap-1 text-[var(--text-muted)]">
-                    <span>BB Net</span>
-                    <MetricTooltip
-                      copy={dict.tooltips.body_battery_net}
-                      labels={tooltipLabels}
-                      align="right"
-                    />
-                  </div>
-                  <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
-                    {entry.body_battery_net !== null
-                      ? `${entry.body_battery_net >= 0 ? "+" : ""}${entry.body_battery_net}`
-                      : "—"}
-                  </div>
-                </div>
-
-                <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
-                  <div className="flex items-center gap-1 text-[var(--text-muted)]">
-                    <span>Stress Avg</span>
-                    <MetricTooltip copy={dict.tooltips.daily_stress} labels={tooltipLabels} />
-                  </div>
-                  <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
-                    {biometric.stress_avg ?? "—"}
-                  </div>
-                </div>
-
-                <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
-                  <div className="flex items-center gap-1 text-[var(--text-muted)]">
-                    <span>Steps</span>
-                    <MetricTooltip copy={dict.tooltips.daily_steps} labels={tooltipLabels} />
-                  </div>
-                  <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
-                    {biometric.steps_count?.toLocaleString() ?? "—"}
-                  </div>
-                </div>
-
-                <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
-                  <div className="flex items-center gap-1 text-[var(--text-muted)]">
-                    <span>Mass</span>
-                    <MetricTooltip copy={dict.tooltips.body_mass} labels={tooltipLabels} />
-                  </div>
-                  <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
-                    {biometric.body_mass_kg !== null ? `${biometric.body_mass_kg} kg` : "—"}
-                  </div>
-                </div>
-
-                <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
-                  <div className="flex items-center gap-1 text-[var(--text-muted)]">
-                    <span>VO2Max / HRV</span>
-                    <MetricTooltip
-                      copy={dict.tooltips.vo2max_running}
-                      labels={tooltipLabels}
-                      align="right"
-                    />
-                  </div>
-                  <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
-                    {biometric.vo2max_running ?? "—"} ·{" "}
-                    {biometric.hrv_overnight_avg_ms !== null &&
-                    biometric.hrv_status &&
-                    biometric.hrv_status !== "NONE"
-                      ? `${Math.round(biometric.hrv_overnight_avg_ms)} ms (${biometric.hrv_status})`
-                      : biometric.hrv_overnight_avg_ms !== null
-                        ? `${Math.round(biometric.hrv_overnight_avg_ms)} ms`
-                        : (biometric.hrv_status ?? "—")}
-                  </div>
-                </div>
-              </div>
-
-              {entry.stress_breakdown && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)]">
-                    <span>{dict.labels.stressDistribution}</span>
-                    <MetricTooltip copy={dict.tooltips.stress_distribution} labels={tooltipLabels} />
-                  </div>
-                  <StressBreakdownBar breakdown={entry.stress_breakdown} />
-                </div>
-              )}
-
-              {(biometric.snapshot_hr_bpm !== null ||
-                biometric.lactate_threshold_hr_bpm !== null ||
-                biometric.garmin_5k_pred_sec !== null) && (
-                <div className="flex flex-wrap gap-2 border-t border-[var(--border-subtle)] pt-2 text-[11px] tabular-nums text-[var(--text-muted)]">
-                  {biometric.lactate_threshold_hr_bpm !== null && (
-                    <span className="rounded bg-[var(--bg-surface-muted)] px-2 py-1 text-[var(--text-secondary)]">
-                      LTHR: <strong>{biometric.lactate_threshold_hr_bpm} bpm</strong>
-                      {biometric.lactate_threshold_pace_sec_per_km !== null
-                        ? ` (${Math.floor(biometric.lactate_threshold_pace_sec_per_km / 60)}:${String(
-                            biometric.lactate_threshold_pace_sec_per_km % 60,
-                          ).padStart(2, "0")} /km)`
-                        : ""}
-                    </span>
-                  )}
-                  {biometric.snapshot_hr_bpm !== null && (
-                    <span className="rounded bg-[var(--bg-surface-muted)] px-2 py-1 text-[var(--text-secondary)]">
-                      Health Snapshot: <strong>{biometric.snapshot_hr_bpm} bpm</strong>
-                      {biometric.snapshot_hrv_ms !== null
-                        ? ` · HRV ${biometric.snapshot_hrv_ms} ms`
-                        : ""}
-                      {biometric.snapshot_respiration_brpm !== null
-                        ? ` · ${biometric.snapshot_respiration_brpm} brpm`
-                        : ""}
-                      {biometric.snapshot_spo2_pct !== null
-                        ? ` · SpO2 ${biometric.snapshot_spo2_pct}%`
-                        : ""}
-                    </span>
-                  )}
-                </div>
-              )}
-            </article>
-          );
-        })}
-
-        {remainingCount > 0 && (
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => setVisibleCount((prev) => prev + 14)}
-              className="inline-flex min-h-11 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)]"
-            >
-              {dict.labels.showMoreDays} ({Math.min(14, remainingCount)})
-            </button>
-            {remainingCount > 14 && (
-              <button
-                type="button"
-                onClick={() => setVisibleCount(dailyEntries.length)}
-                className="inline-flex min-h-11 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-4 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
-              >
-                {dict.labels.showAllDays} ({dailyEntries.length})
-              </button>
-            )}
-          </div>
-        )}
-      </div>
     </section>
   );
 }
