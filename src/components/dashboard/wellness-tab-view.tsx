@@ -92,6 +92,8 @@ export function WellnessTabView({
   }
 
   const latestBio = dailyEntries[0]?.biometric ?? null;
+  const latestKnownVo2Entry =
+    dailyEntries.find((e) => e.biometric?.vo2max_running !== null) ?? null;
   const selectedEntry =
     (selectedDate
       ? dailyEntries.find((e) => e.calendar_date === selectedDate)
@@ -141,7 +143,9 @@ export function WellnessTabView({
           <div className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
             {kpis.hrv_delta_vs_30d_pct !== null
               ? `${kpis.hrv_delta_vs_30d_pct >= 0 ? "+" : ""}${kpis.hrv_delta_vs_30d_pct}% vs 30d`
-              : latestBio?.hrv_status ?? "—"}
+              : latestBio?.hrv_status && latestBio.hrv_status !== "NONE"
+                ? latestBio.hrv_status
+                : "—"}
           </div>
         </article>
 
@@ -372,14 +376,22 @@ export function WellnessTabView({
                 />
               </div>
               <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
-                {selectedBiometric.vo2max_running ?? "—"} ·{" "}
+                {selectedBiometric.vo2max_running !== null
+                  ? selectedBiometric.vo2max_running
+                  : latestKnownVo2Entry?.biometric?.vo2max_running !== null &&
+                      latestKnownVo2Entry?.biometric?.vo2max_running !== undefined
+                    ? `${latestKnownVo2Entry.biometric.vo2max_running} (${latestKnownVo2Entry.calendar_date.slice(5)})`
+                    : "—"}{" "}
+                ·{" "}
                 {selectedBiometric.hrv_overnight_avg_ms !== null &&
                 selectedBiometric.hrv_status &&
                 selectedBiometric.hrv_status !== "NONE"
                   ? `${Math.round(selectedBiometric.hrv_overnight_avg_ms)} ms (${selectedBiometric.hrv_status})`
                   : selectedBiometric.hrv_overnight_avg_ms !== null
                     ? `${Math.round(selectedBiometric.hrv_overnight_avg_ms)} ms`
-                    : (selectedBiometric.hrv_status ?? "—")}
+                    : selectedBiometric.hrv_status && selectedBiometric.hrv_status !== "NONE"
+                      ? selectedBiometric.hrv_status
+                      : "—"}
               </div>
             </div>
           </div>

@@ -1,6 +1,6 @@
 # Milestone M3: Cloud Deployment & Automated Garmin Connect Sync (Option A)
 
-**Status:** Planned  
+**Status:** Completed  
 **Target Architecture:** Zero-Cost Cloud Stack (`Vercel Hobby` + `Supabase Free Tier` + `GitHub Actions Cron`)  
 **Goal:** Enable mobile access to persisted workout and biometric analytics from anywhere while automatically syncing new Garmin Connect workouts (`.fit`) and daily wellness data (`UDS`, `sleep`, `hrv`) without requiring a local PC to stay powered on.
 
@@ -39,9 +39,9 @@
    - Verify `/api/health`, login/logout flow, manual file upload, and persistent reload on mobile (`360px` viewport + PWA home-screen install).
 
 ### Exit Criteria (M3.1)
-- [ ] `npm run build` passes with zero errors.
-- [ ] App is reachable over HTTPS on Vercel Hobby and backed by Supabase Free Tier PostgreSQL with RLS active.
-- [ ] Manual workout + `UDSFile` upload persists across sessions and renders cleanly on mobile.
+- [x] `npm run build` passes with zero errors.
+- [x] App is reachable over HTTPS on Vercel Hobby and backed by Supabase Free Tier PostgreSQL with RLS active.
+- [x] Manual workout + `UDSFile` upload persists across sessions and renders cleanly on mobile.
 
 ---
 
@@ -72,6 +72,6 @@
 - Log only opaque correlation IDs, counts, and HTTP statuses in GitHub Actions output (zero biometric values, GPS coordinates, or credentials in CI logs).
 
 ### Exit Criteria (M3.2)
-- [ ] `scripts/garmin_sync.py` completes an incremental sync idempotently against the deployed Vercel app.
-- [ ] `.github/workflows/garmin-sync.yml` succeeds on manual `workflow_dispatch` and scheduled `cron` runs without duplicating records.
-- [ ] New Garmin runs and daily biometrics appear automatically on the mobile dashboard.
+- [x] `scripts/garmin_sync.py` completes an incremental sync idempotently against the deployed Vercel app.
+- [x] `.github/workflows/garmin-sync.yml` succeeds on manual `workflow_dispatch` and scheduled `cron` runs without duplicating records (plus optional in-app trigger via `/api/v1/sync/trigger`).
+- [x] New Garmin runs and daily biometrics appear automatically on the mobile dashboard.

@@ -500,9 +500,13 @@ export function TelemetryInspector() {
       ) ?? null,
     [data.dailyBiometrics],
   );
+  const latestVo2MaxRunning = useMemo(
+    () => data.dailyBiometrics.find((b) => b.vo2max_running !== null)?.vo2max_running ?? null,
+    [data.dailyBiometrics],
+  );
   const racePredictions = useMemo(
-    () => predictRaceTimes(runningBenchmarks, latestBio?.vo2max_running ?? null),
-    [runningBenchmarks, latestBio?.vo2max_running],
+    () => predictRaceTimes(runningBenchmarks, latestVo2MaxRunning),
+    [runningBenchmarks, latestVo2MaxRunning],
   );
 
   const visibleTabs = useMemo(() => {

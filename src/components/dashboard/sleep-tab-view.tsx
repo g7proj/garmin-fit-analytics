@@ -156,10 +156,13 @@ export function SleepTabView({
   );
 
   const selectedDateKey = selectedNight?.calendar_date ?? null;
-  const cachedStreams = selectedDateKey ? streamsByDate[selectedDateKey] : undefined;
+  const selectedStreamCacheKey = selectedNight
+    ? `${selectedNight.calendar_date}:${selectedNight.source_payload_hash}:${selectedNight.respiratory_algorithm_version ?? "none"}`
+    : null;
+  const cachedStreams = selectedStreamCacheKey ? streamsByDate[selectedStreamCacheKey] : undefined;
 
   useEffect(() => {
-    if (!isAuthenticatedDb || !selectedDateKey || cachedStreams !== undefined) {
+    if (!isAuthenticatedDb || !selectedDateKey || !selectedStreamCacheKey || cachedStreams !== undefined) {
       return;
     }
     let active = true;
@@ -174,14 +177,14 @@ export function SleepTabView({
           if (!active) return;
           setStreamsByDate((prev) => ({
             ...prev,
-            [selectedDateKey]: json.streams ?? null,
+            [selectedStreamCacheKey]: json.streams ?? null,
           }));
         })
         .catch(() => {
           if (!active) return;
           setStreamsByDate((prev) => ({
             ...prev,
-            [selectedDateKey]: null,
+            [selectedStreamCacheKey]: null,
           }));
         })
         .finally(() => {
@@ -193,10 +196,10 @@ export function SleepTabView({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [isAuthenticatedDb, selectedDateKey, cachedStreams]);
+  }, [isAuthenticatedDb, selectedDateKey, selectedStreamCacheKey, cachedStreams]);
 
   const activeStreams: SleepStreamsDto | null =
-    selectedNight?.streams ?? (selectedDateKey ? streamsByDate[selectedDateKey] ?? null : null);
+    selectedNight?.streams ?? (selectedStreamCacheKey ? streamsByDate[selectedStreamCacheKey] ?? null : null);
 
   const respiratory = useMemo(
     () =>

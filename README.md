@@ -63,7 +63,6 @@ tests/
 - `GET / PUT /api/v1/profile` — Athlete physiological profile (HR zones, FTP, body mass, units, IANA timezone).
 - `GET /api/v1/dashboard` — Authenticated tenant dashboard telemetry feed (workouts, laps, strength sets, sleep, daily biometrics).
 - `GET /api/v1/sleep/[date]/streams` — Authenticated tenant intra-night sleep stream series (`hr_bpm`, `spo2_pct`, `resp_brpm`, `movement_level`, `hrv_ms`, `stress_level`, `breathing_disruption_events`).
-- `GET /api/v1/analytics/hybrid` — Phase 2 Hybrid Strain, EWMA ACWR (7d:28d), Foster Monotony, e1RM progressions, and Systemic Readiness Score (`0–100`).
 - `PATCH /api/v1/workouts/[workoutId]` — Update workout title, RPE, notes, and weather metadata under RLS.
 - `PATCH /api/v1/workouts/[workoutId]/sets` — Inline strength-set correction with automatic e1RM & Volume Load recalculation under RLS.
 - `GET /api/v1/sync/status` · `POST /api/v1/sync/trigger` — Query status and dispatch the incremental Garmin Connect GitHub Actions sync workflow (requires optional `GITHUB_SYNC_TOKEN` & `GITHUB_SYNC_REPO`).

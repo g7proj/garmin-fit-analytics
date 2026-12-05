@@ -19,7 +19,6 @@ import argparse
 import base64
 import datetime as dt
 import getpass
-import hashlib
 import io
 import json
 import os
@@ -33,7 +32,6 @@ import requests
 from garminconnect import Garmin
 
 VERCEL_SAFE_UPLOAD_BYTES = 4_000_000
-PREFLIGHT_CHUNK_SIZE = 500
 DEFAULT_TOKEN_DIR = Path.home() / ".garmin_tokens"
 
 
@@ -120,34 +118,6 @@ def _app_login(session: requests.Session, base_url: str, email: str, password: s
     return base_url
 
 
-def _preflight_existing_hashes(
-    session: requests.Session,
-    base_url: str,
-    hashes: list[str],
-) -> set[str]:
-    existing: set[str] = set()
-    for i in range(0, len(hashes), PREFLIGHT_CHUNK_SIZE):
-        chunk = hashes[i : i + PREFLIGHT_CHUNK_SIZE]
-        resp = session.post(
-            f"{base_url}/api/v1/ingest/preflight",
-            json={"hashes": chunk},
-            timeout=30,
-        )
-        if resp.status_code != 200:
-            raise RuntimeError(f"Preflight check failed with HTTP {resp.status_code}.")
-        try:
-            data = resp.json()
-        except Exception as exc:
-            snippet = resp.text[:200].replace("\n", " ")
-            raise RuntimeError(
-                f"Preflight returned non-JSON response (HTTP {resp.status_code}, "
-                f"url={resp.url}, content-type={resp.headers.get('content-type')}, "
-                f"body={snippet!r}). Check --app-url."
-            ) from exc
-        existing.update(data.get("existingHashes", []))
-    return existing
-
-
 def _fetch_recent_activities(client: Garmin, days: int) -> list[dict[str, Any]]:
     today = dt.datetime.now(dt.timezone.utc).date()
     cutoff = today - dt.timedelta(days=days)
@@ -213,6 +183,27 @@ def _extract_weather_patch(raw_weather: Any) -> dict[str, Any] | None:
     }
 
 
+def _extract_vo2_from_metrics_obj(obj: Any) -> float | None:
+    mm_obj: dict[str, Any] | None = None
+    if isinstance(obj, list) and obj and isinstance(obj[0], dict):
+        mm_obj = obj[0]
+    elif isinstance(obj, dict):
+        mm_obj = obj
+    if not isinstance(mm_obj, dict):
+        return None
+    vo2_src = (
+        mm_obj.get("generic")
+        if isinstance(mm_obj.get("generic"), dict)
+        else mm_obj.get("running")
+        if isinstance(mm_obj.get("running"), dict)
+        else mm_obj
+    )
+    vo2 = vo2_src.get("vo2MaxPreciseValue") or vo2_src.get("vo2MaxValue")
+    if isinstance(vo2, (int, float)) and vo2 > 0:
+        return round(float(vo2), 1)
+    return None
+
+
 def _enrich_daily_record(
     day_str: str,
     uds_payload: dict[str, Any] | None,
@@ -220,27 +211,18 @@ def _enrich_daily_record(
     lthr_payload: Any,
     race_pred_payload: Any,
     snapshot_list: Any,
+    training_status: Any = None,
 ) -> dict[str, Any]:
     record: dict[str, Any] = dict(uds_payload) if isinstance(uds_payload, dict) else {}
     record["calendarDate"] = day_str
 
-    # 1. VO2max from get_max_metrics (Garmin returns either list[dict] or dict)
-    mm_obj: dict[str, Any] | None = None
-    if isinstance(max_metrics, list) and max_metrics and isinstance(max_metrics[0], dict):
-        mm_obj = max_metrics[0]
-    elif isinstance(max_metrics, dict):
-        mm_obj = max_metrics
-    if isinstance(mm_obj, dict):
-        vo2_src = (
-            mm_obj.get("generic")
-            if isinstance(mm_obj.get("generic"), dict)
-            else mm_obj.get("running")
-            if isinstance(mm_obj.get("running"), dict)
-            else mm_obj
-        )
-        vo2 = vo2_src.get("vo2MaxPreciseValue") or vo2_src.get("vo2MaxValue")
-        if isinstance(vo2, (int, float)) and vo2 > 0 and "vo2MaxValue" not in record:
-            record["vo2MaxValue"] = round(float(vo2), 1)
+    # 1. VO2max from get_max_metrics with fallback to get_training_status
+    vo2_val = _extract_vo2_from_metrics_obj(max_metrics)
+    if vo2_val is None and isinstance(training_status, dict):
+        most_recent = training_status.get("mostRecentVO2Max")
+        vo2_val = _extract_vo2_from_metrics_obj(most_recent)
+    if vo2_val is not None and "vo2MaxValue" not in record:
+        record["vo2MaxValue"] = vo2_val
 
     # 2. Lactate Threshold (LTHR + Pace)
     if isinstance(lthr_payload, dict):
@@ -310,37 +292,6 @@ def _has_recorded_sleep(sleep_payload: Any) -> bool:
     return False
 
 
-def _inspect_sleep_streams(sleep_payload: Any) -> dict[str, Any] | None:
-    """Return privacy-safe structural metadata (keys, counts, sample cadence) for intra-night arrays."""
-    if not isinstance(sleep_payload, dict):
-        return None
-    streams: dict[str, Any] = {}
-    for key, val in sleep_payload.items():
-        if isinstance(val, list) and val:
-            first_obj = next((item for item in val if isinstance(item, dict)), None)
-            entry_keys = list(first_obj.keys())[:10] if first_obj else []
-            cadence_sec: int | None = None
-            if len(val) >= 2 and isinstance(val[0], dict) and isinstance(val[1], dict):
-                t_key = next(
-                    (k for k in ("startGMT", "startTimeGMT", "gmtTimestamp", "timestampGMT") if k in val[0]),
-                    None,
-                )
-                if t_key and isinstance(val[0].get(t_key), (int, float)) and isinstance(val[1].get(t_key), (int, float)):
-                    diff = abs(float(val[1][t_key]) - float(val[0][t_key]))
-                    if diff > 1000:
-                        diff /= 1000.0
-                    cadence_sec = int(round(diff))
-            streams[key] = {
-                "count": len(val),
-                "keys": entry_keys,
-                "cadenceSec": cadence_sec,
-            }
-    return {
-        "topKeys": list(sleep_payload.keys())[:25],
-        "arrays": streams,
-    }
-
-
 def _call_optional(fn: Callable[[], Any]) -> Any | None:
     try:
         return fn()
@@ -377,7 +328,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
         # 1. Sync recent workout archives (.zip containing native .fit)
         activities = _fetch_recent_activities(garmin_client, args.days)
-        downloaded: list[tuple[int, str, bytes, str]] = []
+        downloaded: list[tuple[int, str, bytes]] = []
         skipped_oversize = 0
 
         for act in activities:
@@ -389,81 +340,16 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 skipped_oversize += 1
                 print(f"Skipped activity {act_id}: archive size {len(raw_zip)} bytes exceeds 4 MB limit.")
                 continue
-            digest = hashlib.sha256(raw_zip).hexdigest()
-            downloaded.append((act_id, f"activity_{act_id}.zip", raw_zip, digest))
-
-        existing_hashes: set[str] = set()
-        if downloaded:
-            existing_hashes = _preflight_existing_hashes(
-                session, base_url, [item[3] for item in downloaded]
-            )
+            downloaded.append((act_id, f"activity_{act_id}.zip", raw_zip))
 
         workouts_uploaded = 0
         workouts_skipped_existing = 0
         workouts_weather_backfilled = 0
         workouts_weather_found = 0
         workout_failures = 0
-        weather_sample_diag: dict[str, Any] | None = None
-        updated_workout_ids: list[str] = []
-        weather_errors_all: list[str] = []
-        ingest_versions: set[str] = set()
-        first_ingest_entries: Any = None
-        patch_diag: list[dict[str, Any]] = []
-        activity_dates = [
-            str(act.get("startTimeLocal") or act.get("startTimeGMT") or "")[:10]
-            for act in activities[:6]
-        ]
 
-        existing_weather_missing_by_hash: dict[str, str] = {}
-        dash_workouts_missing_weather: list[dict[str, Any]] = []
-        dash_resp = _call_optional(lambda: session.get(f"{base_url}/api/v1/dashboard", timeout=30))
-        if dash_resp is not None and dash_resp.status_code == 200:
-            dash_json = dash_resp.json()
-            for wk in dash_json.get("workouts", []):
-                if (
-                    isinstance(wk, dict)
-                    and wk.get("id")
-                    and wk.get("weather_temp_c") is None
-                ):
-                    dash_workouts_missing_weather.append(wk)
-                    if wk.get("source_file_hash"):
-                        existing_weather_missing_by_hash[wk["source_file_hash"]] = wk["id"]
-
-        for act_id, filename, raw_zip, digest in downloaded:
-            if digest in existing_hashes:
-                workouts_skipped_existing += 1
-                workout_id = existing_weather_missing_by_hash.get(digest)
-                if workout_id:
-                    raw_weather = _call_optional(
-                        lambda a=act_id: garmin_client.get_activity_weather(str(a))
-                    )
-                    if weather_sample_diag is None and isinstance(raw_weather, dict) and raw_weather:
-                        weather_sample_diag = {
-                            "keys": list(raw_weather.keys())[:12],
-                            "temp": raw_weather.get("temp"),
-                            "hum": raw_weather.get("relativeHumidity"),
-                            "wind": raw_weather.get("windSpeed"),
-                        }
-                    weather_patch = _extract_weather_patch(raw_weather)
-                    if weather_patch:
-                        patch_resp = _call_optional(
-                            lambda wid=workout_id, wp=weather_patch: session.patch(
-                                f"{base_url}/api/v1/workouts/{wid}",
-                                json=wp,
-                                timeout=30,
-                            )
-                        )
-                        if patch_resp is not None and patch_resp.status_code == 200:
-                            workouts_weather_backfilled += 1
-                continue
+        for act_id, filename, raw_zip in downloaded:
             raw_weather = _call_optional(lambda a=act_id: garmin_client.get_activity_weather(str(a)))
-            if weather_sample_diag is None and isinstance(raw_weather, dict) and raw_weather:
-                weather_sample_diag = {
-                    "keys": list(raw_weather.keys())[:12],
-                    "temp": raw_weather.get("temp"),
-                    "hum": raw_weather.get("relativeHumidity"),
-                    "wind": raw_weather.get("windSpeed"),
-                }
             weather_patch = _extract_weather_patch(raw_weather)
             if weather_patch:
                 workouts_weather_found += 1
@@ -479,48 +365,12 @@ def cmd_sync(args: argparse.Namespace) -> int:
             if resp.status_code in (200, 201):
                 try:
                     up_json = resp.json()
-                    if first_ingest_entries is None:
-                        first_ingest_entries = up_json.get("entries")
-                    if up_json.get("ingestVersion"):
-                        ingest_versions.add(str(up_json.get("ingestVersion")))
                     imported = int(up_json.get("inserted", 0))
                     skipped_dup = int(up_json.get("skippedDuplicate", 0))
                     weather_updated = int(up_json.get("weatherUpdated", 0))
                     weather_errs = up_json.get("weatherErrors", [])
                     if isinstance(weather_errs, list) and weather_errs:
-                        weather_errors_all.extend(str(e) for e in weather_errs)
                         print(f"Weather DB warnings for {act_id}: {weather_errs}", file=sys.stderr)
-                    entry_wids: list[str] = []
-                    for ent in up_json.get("entries", []):
-                        if isinstance(ent, dict) and ent.get("workoutId"):
-                            wid = str(ent["workoutId"])
-                            updated_workout_ids.append(wid[:8])
-                            entry_wids.append(wid)
-                    if skipped_dup > 0 and weather_patch:
-                        target_wid = entry_wids[0] if entry_wids else None
-                        if not target_wid:
-                            act_meta = next((a for a in activities if a.get("activityId") == act_id), None)
-                            act_date = str((act_meta or {}).get("startTimeLocal") or "")[:10]
-                            act_dist = float((act_meta or {}).get("distance") or 0.0)
-                            for dw in dash_workouts_missing_weather:
-                                if dw.get("local_date") == act_date and abs(float(dw.get("distance_m") or 0.0) - act_dist) < 100.0:
-                                    target_wid = str(dw["id"])
-                                    break
-                        if target_wid:
-                            p_resp = _call_optional(
-                                lambda tw=target_wid, wp=weather_patch: session.patch(
-                                    f"{base_url}/api/v1/workouts/{tw}",
-                                    json=wp,
-                                    timeout=30,
-                                )
-                            )
-                            if p_resp is not None:
-                                p_body = p_resp.json() if p_resp.headers.get("content-type", "").startswith("application/json") else {}
-                                patch_diag.append({
-                                    "wid": target_wid[:8],
-                                    "status": p_resp.status_code,
-                                    "tempC": (p_body.get("workout") or {}).get("weather_temp_c") if isinstance(p_body, dict) else None,
-                                })
                     if imported > 0:
                         workouts_uploaded += imported
                     elif skipped_dup > 0:
@@ -541,18 +391,14 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
         lthr_payload = _call_optional(lambda: garmin_client.get_lactate_threshold(latest=True))
         race_pred_payload = _call_optional(lambda: garmin_client.get_race_predictions())
-        snapshot_found_count = 0
-        today_enriched_diag: dict[str, Any] = {}
-        sleep_stream_diag: dict[str, Any] | None = None
 
         for offset in range(args.biometrics_days):
             day_str = (today - dt.timedelta(days=offset)).isoformat()
 
             uds_payload = _call_optional(lambda d=day_str: garmin_client.get_user_summary(d))
             max_metrics = _call_optional(lambda d=day_str: garmin_client.get_max_metrics(d)) if offset < 7 else None
+            training_status = _call_optional(lambda d=day_str: garmin_client.get_training_status(d)) if offset < 7 else None
             snapshot_list = _call_optional(lambda d=day_str: garmin_client.get_health_snapshots(d)) if offset < 7 else None
-            if isinstance(snapshot_list, list) and snapshot_list:
-                snapshot_found_count += 1
 
             enriched_uds = _enrich_daily_record(
                 day_str,
@@ -561,19 +407,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 lthr_payload if offset == 0 else None,
                 race_pred_payload if offset == 0 else None,
                 snapshot_list,
+                training_status=training_status,
             )
-            if offset == 0:
-                today_enriched_diag = {
-                    "lthrHr": enriched_uds.get("lactateThresholdHeartRate"),
-                    "garmin5k": enriched_uds.get("garmin5kPredSec"),
-                    "racePredKeys": (
-                        list(race_pred_payload.keys())[:10]
-                        if isinstance(race_pred_payload, dict)
-                        else f"list:{len(race_pred_payload)}"
-                        if isinstance(race_pred_payload, list)
-                        else None
-                    ),
-                }
             if len(enriched_uds) > 1:
                 uds_bytes = json.dumps([enriched_uds]).encode("utf-8")
                 resp = _upload_multipart_file(
@@ -597,8 +432,6 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
             sleep_payload = _call_optional(lambda d=day_str: garmin_client.get_sleep_data(d))
             if _has_recorded_sleep(sleep_payload):
-                if sleep_stream_diag is None:
-                    sleep_stream_diag = _inspect_sleep_streams(sleep_payload)
                 dto = sleep_payload.get("dailySleepDTO", {})
                 # Enrich missing respiration, SpO2, or naps from dedicated Garmin endpoints
                 if dto.get("averageRespirationValue") is None:
@@ -671,53 +504,18 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     biometrics_failures += 1
                     print(f"HRV upload failed for {day_str}: HTTP {resp.status_code}", file=sys.stderr)
 
-        dashboard_weather_check: list[dict[str, Any]] | None = None
-        try:
-            dash_resp = session.get(f"{base_url}/api/v1/dashboard", timeout=30)
-            if dash_resp.status_code == 200:
-                dash_json = dash_resp.json()
-                dash_workouts = dash_json.get("workouts")
-                if isinstance(dash_workouts, list):
-                    dashboard_weather_check = [
-                        {
-                            "id": str(w.get("id", ""))[:8],
-                            "date": w.get("local_date"),
-                            "sport": w.get("sport_category"),
-                            "tempC": w.get("weather_temp_c"),
-                            "hum": w.get("weather_humidity_pct"),
-                            "windMps": w.get("weather_wind_mps"),
-                        }
-                        for w in dash_workouts[:3]
-                        if isinstance(w, dict)
-                    ]
-        except Exception:
-            pass
-
         print(
             json.dumps(
                 {
                     "activitiesChecked": len(activities),
-                    "activityDates": activity_dates,
                     "workoutsUploaded": workouts_uploaded,
                     "workoutsSkippedExisting": workouts_skipped_existing,
                     "workoutsWeatherFound": workouts_weather_found,
                     "workoutsWeatherBackfilled": workouts_weather_backfilled,
                     "workoutsSkippedOversize": skipped_oversize,
                     "workoutFailures": workout_failures,
-                    "ingestVersions": sorted(ingest_versions),
-                    "updatedWorkoutIds": updated_workout_ids,
-                    "firstIngestEntries": first_ingest_entries,
-                    "patchDiag": patch_diag,
-                    "weatherErrors": weather_errors_all,
                     "biometricsUploaded": biometrics_uploaded,
                     "biometricsFailures": biometrics_failures,
-                    "lthrFound": isinstance(lthr_payload, dict) and bool(lthr_payload),
-                    "racePredFound": bool(race_pred_payload),
-                    "snapshotFoundCount": snapshot_found_count,
-                    "todayDiag": today_enriched_diag,
-                    "sleepStreamDiag": sleep_stream_diag,
-                    "weatherSample": weather_sample_diag,
-                    "dashboardWeatherCheck": dashboard_weather_check,
                 }
             )
         )

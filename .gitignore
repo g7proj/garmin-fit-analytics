@@ -38,6 +38,11 @@ tmp/
 playwright-report/
 test-results/
 
+# Python Bytecode
+__pycache__/
+*.pyc
+*.pyo
+
 # OS & Editor Metadata
 .DS_Store
 Thumbs.db

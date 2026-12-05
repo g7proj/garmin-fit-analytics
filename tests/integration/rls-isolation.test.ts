@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -12,6 +12,7 @@ const EXPECTED_PUBLIC_TABLES = [
   "daily_biometrics",
   "invitation_tokens",
   "sleep_records",
+  "sleep_streams",
   "strength_sets",
   "tenant_profiles",
   "workout_laps",
@@ -22,6 +23,7 @@ const EXPECTED_PUBLIC_TABLES = [
 describe("PostgreSQL Multi-Tenant Row-Level Security (RLS) Isolation Suite", () => {
   let db: PGlite;
   let tenantAWorkoutId = "";
+  let tenantASleepRecordId = "";
 
   /**
    * Executes parameterized SQL inside an isolated PostgreSQL transaction scoped to a tenant's
@@ -41,12 +43,14 @@ describe("PostgreSQL Multi-Tenant Row-Level Security (RLS) Isolation Suite", () 
 
   beforeAll(async () => {
     db = new PGlite();
-    const migrationPath = resolve(
-      process.cwd(),
-      "supabase/migrations/20261129000100_initial_domain_schema.sql",
-    );
-    const migrationSql = readFileSync(migrationPath, "utf8");
-    await db.exec(migrationSql);
+    const migrationsDir = resolve(process.cwd(), "supabase/migrations");
+    const migrationFiles = readdirSync(migrationsDir)
+      .filter((f) => f.endsWith(".sql"))
+      .sort();
+    for (const file of migrationFiles) {
+      const sql = readFileSync(resolve(migrationsDir, file), "utf8");
+      await db.exec(sql);
+    }
 
     // Seed three distinct tenant identities in auth.users
     await db.query(
@@ -147,7 +151,7 @@ describe("PostgreSQL Multi-Tenant Row-Level Security (RLS) Isolation Suite", () 
     );
     expect(Number(setRes.rows[0]?.set_volume_load_kg)).toBe(330);
 
-    await runAsAuthenticatedTenant(
+    const sleepInsertA = await runAsAuthenticatedTenant<{ id: string }>(
       TENANT_A_ID,
       `INSERT INTO public.sleep_records (
          user_id, calendar_date, sleep_start_at, sleep_end_at,
@@ -156,8 +160,22 @@ describe("PostgreSQL Multi-Tenant Row-Level Security (RLS) Isolation Suite", () 
        ) VALUES (
          $1, '2026-11-29', '2026-11-28T22:30:00Z', '2026-11-29T06:30:00Z',
          27600, 6000, 15000, 6600, 1200, 88, 72.5, $2
-       );`,
+       ) RETURNING id;`,
       [TENANT_A_ID, hashA],
+    );
+    tenantASleepRecordId = sleepInsertA.rows[0]?.id ?? "";
+    expect(tenantASleepRecordId).toMatch(/^[0-9a-f-]{36}$/);
+
+    await runAsAuthenticatedTenant(
+      TENANT_A_ID,
+      `INSERT INTO public.sleep_streams (
+         sleep_record_id, user_id, hr_offset_sec, hr_bpm,
+         spo2_offset_sec, spo2_pct, spo2_confidence
+       ) VALUES (
+         $1, $2, ARRAY[0, 120], ARRAY[54, 52]::smallint[],
+         ARRAY[0, 60], ARRAY[97, 96]::smallint[], ARRAY[4, 4]::smallint[]
+       );`,
+      [tenantASleepRecordId, TENANT_A_ID],
     );
 
     await runAsAuthenticatedTenant(
@@ -209,6 +227,16 @@ describe("PostgreSQL Multi-Tenant Row-Level Security (RLS) Isolation Suite", () 
         `INSERT INTO public.strength_sets (workout_id, user_id, set_order, exercise_slug, repetitions, weight_kg)
          VALUES ($1, $2, 2, 'barbell_back_squat', 5, 140);`,
         [tenantAWorkoutId, TENANT_B_ID],
+      ),
+    ).rejects.toThrow();
+
+    // Tenant B cannot attach a sleep_streams row to Tenant A's sleep_record_id
+    await expect(
+      runAsAuthenticatedTenant(
+        TENANT_B_ID,
+        `INSERT INTO public.sleep_streams (sleep_record_id, user_id, hr_offset_sec, hr_bpm)
+         VALUES ($1, $2, ARRAY[0], ARRAY[55]::smallint[]);`,
+        [tenantASleepRecordId, TENANT_B_ID],
       ),
     ).rejects.toThrow();
 
