@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import type { MetricTooltipCopy } from "@/components/ui/i18n";
+import { useRef, useState } from "react";
+import type { Locale, MetricTooltipCopy } from "@/components/ui/i18n";
 import { MetricTooltip } from "@/components/ui/metric-tooltip";
 import type { ParsedSleepRecordDto } from "@/domain/biometrics/biometric-dto";
 import type { DailyTrendPoint } from "@/domain/biometrics/trends";
@@ -11,7 +11,32 @@ import type {
   StressBreakdown,
 } from "@/domain/biometrics/wellness-insights";
 
-export function SleepStagesBar({ sleep }: { readonly sleep: ParsedSleepRecordDto }) {
+function resolveSvgX(
+  svg: SVGSVGElement | null,
+  clientX: number,
+  clientY: number,
+  viewWidth: number,
+): number | null {
+  if (!svg) return null;
+  const ctm = svg.getScreenCTM();
+  if (ctm) {
+    const pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    return pt.matrixTransform(ctm.inverse()).x;
+  }
+  const rect = svg.getBoundingClientRect();
+  if (rect.width <= 0) return null;
+  return ((clientX - rect.left) / rect.width) * viewWidth;
+}
+
+export function SleepStagesBar({
+  sleep,
+  locale = "en",
+}: {
+  readonly sleep: ParsedSleepRecordDto;
+  readonly locale?: Locale | undefined;
+}) {
   const total =
     sleep.deep_sleep_sec +
     sleep.light_sleep_sec +
@@ -19,11 +44,12 @@ export function SleepStagesBar({ sleep }: { readonly sleep: ParsedSleepRecordDto
     sleep.awake_sec;
   if (total <= 0) return null;
 
+  const isIt = locale === "it";
   const segments = [
-    { label: "Deep", sec: sleep.deep_sleep_sec, color: "bg-indigo-500" },
-    { label: "Light", sec: sleep.light_sleep_sec, color: "bg-sky-500" },
+    { label: isIt ? "Profondo" : "Deep", sec: sleep.deep_sleep_sec, color: "bg-indigo-500" },
+    { label: isIt ? "Leggero" : "Light", sec: sleep.light_sleep_sec, color: "bg-sky-500" },
     { label: "REM", sec: sleep.rem_sleep_sec, color: "bg-emerald-400" },
-    { label: "Awake", sec: sleep.awake_sec, color: "bg-amber-400" },
+    { label: isIt ? "Sveglio" : "Awake", sec: sleep.awake_sec, color: "bg-amber-400" },
   ] as const;
 
   return (
@@ -31,7 +57,7 @@ export function SleepStagesBar({ sleep }: { readonly sleep: ParsedSleepRecordDto
       <div
         className="flex h-3 w-full overflow-hidden rounded-full bg-[var(--bg-surface-muted)]"
         role="img"
-        aria-label="Sleep stages distribution"
+        aria-label={isIt ? "Distribuzione fasi del sonno" : "Sleep stages distribution"}
       >
         {segments.map((seg) => {
           const pct = (seg.sec / total) * 100;
@@ -60,12 +86,19 @@ export function SleepStagesBar({ sleep }: { readonly sleep: ParsedSleepRecordDto
   );
 }
 
-export function StressBreakdownBar({ breakdown }: { readonly breakdown: StressBreakdown }) {
+export function StressBreakdownBar({
+  breakdown,
+  locale = "en",
+}: {
+  readonly breakdown: StressBreakdown;
+  readonly locale?: Locale | undefined;
+}) {
+  const isIt = locale === "it";
   const segments = [
-    { label: "Rest", pct: breakdown.rest_pct, sec: breakdown.rest_sec, color: "bg-sky-500" },
-    { label: "Low", pct: breakdown.low_pct, sec: breakdown.low_sec, color: "bg-emerald-500" },
-    { label: "Med", pct: breakdown.medium_pct, sec: breakdown.medium_sec, color: "bg-amber-500" },
-    { label: "High", pct: breakdown.high_pct, sec: breakdown.high_sec, color: "bg-rose-500" },
+    { label: isIt ? "Riposo" : "Rest", pct: breakdown.rest_pct, sec: breakdown.rest_sec, color: "bg-sky-500" },
+    { label: isIt ? "Basso" : "Low", pct: breakdown.low_pct, sec: breakdown.low_sec, color: "bg-emerald-500" },
+    { label: isIt ? "Medio" : "Med", pct: breakdown.medium_pct, sec: breakdown.medium_sec, color: "bg-amber-500" },
+    { label: isIt ? "Alto" : "High", pct: breakdown.high_pct, sec: breakdown.high_sec, color: "bg-rose-500" },
   ] as const;
 
   return (
@@ -73,7 +106,7 @@ export function StressBreakdownBar({ breakdown }: { readonly breakdown: StressBr
       <div
         className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface-muted)]"
         role="img"
-        aria-label="Daily stress distribution"
+        aria-label={isIt ? "Distribuzione giornaliera dello stress" : "Daily stress distribution"}
       >
         {segments.map((seg) => {
           if (seg.pct <= 0) return null;
@@ -114,6 +147,7 @@ interface TrendMetricChartProps {
     readonly how: string;
     readonly action: string;
   } | undefined;
+  readonly locale?: Locale | undefined;
 }
 
 export function BiometricTrendChart({
@@ -125,7 +159,12 @@ export function BiometricTrendChart({
   baselineBand,
   tooltip,
   tooltipLabels,
+  locale = "en",
 }: TrendMetricChartProps) {
+  const isIt = locale === "it";
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [hoveredCoordIdx, setHoveredCoordIdx] = useState<number | null>(null);
+
   const valid = points
     .map((p, idx) => ({ idx, date: p.calendar_date, val: accessor(p) }))
     .filter((item): item is { idx: number; date: string; val: number } => item.val !== null);
@@ -137,7 +176,9 @@ export function BiometricTrendChart({
           <span>{title}</span>
           {tooltip && tooltipLabels && <MetricTooltip copy={tooltip} labels={tooltipLabels} />}
         </div>
-        <p className="mt-4 text-xs text-[var(--text-muted)]">No samples in selected window.</p>
+        <p className="mt-4 text-xs text-[var(--text-muted)]">
+          {isIt ? "Nessun campione nella finestra selezionata." : "No samples in selected window."}
+        </p>
       </article>
     );
   }
@@ -176,6 +217,28 @@ export function BiometricTrendChart({
   const bandHeight =
     bandTopY !== null && bandBottomY !== null ? Math.max(2, bandBottomY - bandTopY) : null;
 
+  const activeCoord =
+    hoveredCoordIdx !== null && hoveredCoordIdx >= 0 && hoveredCoordIdx < coords.length
+      ? coords[hoveredCoordIdx]
+      : undefined;
+
+  const handlePointer = (e: React.PointerEvent<SVGSVGElement>) => {
+    const viewX = resolveSvgX(svgRef.current, e.clientX, e.clientY, width);
+    if (viewX === null || coords.length === 0) return;
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < coords.length; i += 1) {
+      const c = coords[i];
+      if (!c) continue;
+      const dist = Math.abs(c.x - viewX);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+    setHoveredCoordIdx(bestIdx);
+  };
+
   return (
     <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
       <div className="flex items-center justify-between gap-2">
@@ -184,15 +247,30 @@ export function BiometricTrendChart({
           {tooltip && tooltipLabels && <MetricTooltip copy={tooltip} labels={tooltipLabels} />}
         </div>
         <span className="text-sm font-semibold tabular-nums text-[var(--text-primary)]">
-          {latest?.val} {unit}
+          {activeCoord ? (
+            <>
+              <span className="mr-1.5 text-[11px] font-normal text-[var(--text-muted)]">
+                {activeCoord.date.slice(5)}
+              </span>
+              {activeCoord.val} {unit}
+            </>
+          ) : (
+            <>
+              {latest?.val} {unit}
+            </>
+          )}
         </span>
       </div>
 
       <svg
+        ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
-        className="mt-2 h-20 w-full"
+        className="mt-2 block h-auto w-full touch-pan-y select-none overflow-visible"
         role="img"
-        aria-label={`${title} trend chart`}
+        aria-label={isIt ? `Grafico andamento ${title}` : `${title} trend chart`}
+        onPointerMove={handlePointer}
+        onPointerDown={handlePointer}
+        onPointerLeave={() => setHoveredCoordIdx(null)}
       >
         {bandTopY !== null && bandHeight !== null && (
           <rect
@@ -213,16 +291,41 @@ export function BiometricTrendChart({
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        {coords.map((c) => (
-          <circle key={c.date} cx={c.x} cy={c.y} r="3" fill={strokeColor} />
-        ))}
+        {activeCoord && (
+          <line
+            x1={activeCoord.x}
+            y1={padY / 2}
+            x2={activeCoord.x}
+            y2={height - padY / 2}
+            stroke="currentColor"
+            strokeOpacity={0.28}
+            strokeWidth={1}
+            strokeDasharray="2 2"
+          />
+        )}
+        {coords.map((c, idx) => {
+          const isHovered = idx === hoveredCoordIdx;
+          return (
+            <circle
+              key={c.date}
+              cx={c.x}
+              cy={c.y}
+              r={isHovered ? 4.5 : 3}
+              fill={strokeColor}
+              stroke={isHovered ? "var(--bg-surface)" : "none"}
+              strokeWidth={isHovered ? 1.5 : 0}
+            />
+          );
+        })}
       </svg>
 
       <div className="mt-1 flex flex-wrap justify-between gap-1 text-[11px] text-[var(--text-muted)]">
         <span>{points[0]?.calendar_date ?? ""}</span>
         <span>
           Min {rawMin} · Max {rawMax} {unit}
-          {baselineBand ? ` · Base ${baselineBand.low}–${baselineBand.high}` : ""}
+          {baselineBand
+            ? ` · ${isIt ? "Bas." : "Base"} ${baselineBand.low}–${baselineBand.high}`
+            : ""}
         </span>
         <span>{points[points.length - 1]?.calendar_date ?? ""}</span>
       </div>
@@ -239,6 +342,7 @@ interface LoadVsRecoveryChartProps {
     readonly how: string;
     readonly action: string;
   };
+  readonly locale?: Locale | undefined;
 }
 
 export function LoadVsRecoveryChart({
@@ -246,7 +350,12 @@ export function LoadVsRecoveryChart({
   points,
   tooltip,
   tooltipLabels,
+  locale = "en",
 }: LoadVsRecoveryChartProps) {
+  const isIt = locale === "it";
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
   const hasHrv = points.some((p) => p.next_day_hrv_ms !== null);
   const hasRhr = points.some((p) => p.next_day_rhr_bpm !== null);
   const [metric, setMetric] = useState<"hrv" | "rhr">(hasHrv ? "hrv" : "rhr");
@@ -278,13 +387,13 @@ export function LoadVsRecoveryChart({
   const maxRec = recVals.length > 0 ? Math.max(...recVals) : 100;
   const recSpan = Math.max(1, maxRec - minRec);
 
+  const xForIdx = (idx: number) =>
+    points.length <= 1 ? width / 2 : padX + (idx / (points.length - 1)) * innerW;
+
   const lineCoords = recoveryPoints.map((item) => {
-    const x =
-      points.length <= 1
-        ? width / 2
-        : padX + (item.idx / (points.length - 1)) * innerW;
+    const x = xForIdx(item.idx);
     const y = height - padY - ((item.val - minRec) / recSpan) * innerH;
-    return { x, y, date: item.date, val: item.val };
+    return { idx: item.idx, x, y, date: item.date, val: item.val };
   });
 
   const linePath = lineCoords
@@ -292,6 +401,29 @@ export function LoadVsRecoveryChart({
     .join(" ");
 
   const lineColor = activeMetric === "hrv" ? "#10b981" : "#f59e0b";
+  const dayOffsetLabel = isIt ? "g+1" : "d+1";
+
+  const handlePointer = (e: React.PointerEvent<SVGSVGElement>) => {
+    const viewX = resolveSvgX(svgRef.current, e.clientX, e.clientY, width);
+    if (viewX === null || points.length === 0) return;
+    if (points.length === 1) {
+      setHoveredIdx(0);
+      return;
+    }
+    const clampedRatio = Math.min(1, Math.max(0, (viewX - padX) / innerW));
+    const idx = Math.round(clampedRatio * (points.length - 1));
+    setHoveredIdx(idx);
+  };
+
+  const hoveredPoint =
+    hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < points.length
+      ? points[hoveredIdx]
+      : undefined;
+  const hoveredRec = hoveredPoint
+    ? activeMetric === "hrv"
+      ? hoveredPoint.next_day_hrv_ms
+      : hoveredPoint.next_day_rhr_bpm
+    : null;
 
   return (
     <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
@@ -301,45 +433,75 @@ export function LoadVsRecoveryChart({
           <MetricTooltip copy={tooltip} labels={tooltipLabels} />
         </div>
 
-        {hasHrv && hasRhr && (
-          <div className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-0.5 text-[11px]">
-            <button
-              type="button"
-              onClick={() => setMetric("hrv")}
-              className={`rounded px-2 py-1 font-medium transition ${
-                activeMetric === "hrv"
-                  ? "bg-[var(--bg-surface)] text-emerald-600 shadow-xs dark:text-emerald-300"
-                  : "text-[var(--text-muted)]"
-              }`}
-            >
-              d+1 HRV
-            </button>
-            <button
-              type="button"
-              onClick={() => setMetric("rhr")}
-              className={`rounded px-2 py-1 font-medium transition ${
-                activeMetric === "rhr"
-                  ? "bg-[var(--bg-surface)] text-amber-600 shadow-xs dark:text-amber-300"
-                  : "text-[var(--text-muted)]"
-              }`}
-            >
-              d+1 RHR
-            </button>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {hoveredPoint && (
+            <span className="rounded-md bg-[var(--bg-surface-muted)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--text-primary)]">
+              {hoveredPoint.calendar_date.slice(5)} · TRIMP {hoveredPoint.trimp_load}
+              {hoveredRec !== null
+                ? ` · ${dayOffsetLabel} ${activeMetric === "hrv" ? "HRV" : "RHR"} ${hoveredRec} ${
+                    activeMetric === "hrv" ? "ms" : "bpm"
+                  }`
+                : ""}
+            </span>
+          )}
+
+          {hasHrv && hasRhr && (
+            <div className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setMetric("hrv")}
+                className={`rounded px-2 py-1 font-medium transition ${
+                  activeMetric === "hrv"
+                    ? "bg-[var(--bg-surface)] text-emerald-600 shadow-xs dark:text-emerald-300"
+                    : "text-[var(--text-muted)]"
+                }`}
+              >
+                {dayOffsetLabel} HRV
+              </button>
+              <button
+                type="button"
+                onClick={() => setMetric("rhr")}
+                className={`rounded px-2 py-1 font-medium transition ${
+                  activeMetric === "rhr"
+                    ? "bg-[var(--bg-surface)] text-amber-600 shadow-xs dark:text-amber-300"
+                    : "text-[var(--text-muted)]"
+                }`}
+              >
+                {dayOffsetLabel} RHR
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       <svg
+        ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
-        className="mt-2 h-28 w-full"
+        className="mt-2 block h-auto w-full touch-pan-y select-none overflow-visible"
         role="img"
         aria-label={title}
+        onPointerMove={handlePointer}
+        onPointerDown={handlePointer}
+        onPointerLeave={() => setHoveredIdx(null)}
       >
+        {hoveredIdx !== null && (
+          <line
+            x1={xForIdx(hoveredIdx)}
+            y1={padY / 2}
+            x2={xForIdx(hoveredIdx)}
+            y2={height - padY / 2}
+            stroke="currentColor"
+            strokeOpacity={0.25}
+            strokeWidth={1}
+            strokeDasharray="3 3"
+          />
+        )}
+
         {points.map((p, idx) => {
           if (p.trimp_load <= 0) return null;
-          const xCenter =
-            points.length <= 1 ? width / 2 : padX + (idx / (points.length - 1)) * innerW;
+          const xCenter = xForIdx(idx);
           const barH = Math.max(3, (p.trimp_load / maxTrimp) * innerH);
+          const isHovered = idx === hoveredIdx;
           return (
             <rect
               key={p.calendar_date}
@@ -349,7 +511,7 @@ export function LoadVsRecoveryChart({
               height={barH}
               rx={2}
               fill="#6366f1"
-              fillOpacity={0.35}
+              fillOpacity={isHovered ? 0.72 : 0.35}
             >
               <title>{`${p.calendar_date}: TRIMP ${p.trimp_load}`}</title>
             </rect>
@@ -366,11 +528,22 @@ export function LoadVsRecoveryChart({
               strokeLinecap="round"
               strokeLinejoin="round"
             />
-            {lineCoords.map((c) => (
-              <circle key={c.date} cx={c.x} cy={c.y} r="3" fill={lineColor}>
-                <title>{`${c.date} → d+1 ${activeMetric.toUpperCase()}: ${c.val}`}</title>
-              </circle>
-            ))}
+            {lineCoords.map((c) => {
+              const isHovered = c.idx === hoveredIdx;
+              return (
+                <circle
+                  key={c.date}
+                  cx={c.x}
+                  cy={c.y}
+                  r={isHovered ? 4.5 : 3}
+                  fill={lineColor}
+                  stroke={isHovered ? "var(--bg-surface)" : "none"}
+                  strokeWidth={isHovered ? 1.5 : 0}
+                >
+                  <title>{`${c.date} → ${dayOffsetLabel} ${activeMetric.toUpperCase()}: ${c.val}`}</title>
+                </circle>
+              );
+            })}
           </>
         )}
       </svg>
@@ -379,7 +552,7 @@ export function LoadVsRecoveryChart({
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-xs bg-indigo-500/45" />
-            <span>TRIMP (d)</span>
+            <span>{isIt ? "TRIMP (g)" : "TRIMP (d)"}</span>
           </span>
           <span className="inline-flex items-center gap-1">
             <span
@@ -387,7 +560,9 @@ export function LoadVsRecoveryChart({
               style={{ backgroundColor: lineColor }}
             />
             <span>
-              {activeMetric === "hrv" ? "HRV ms (d+1)" : "RHR bpm (d+1)"}
+              {activeMetric === "hrv"
+                ? `HRV ms (${dayOffsetLabel})`
+                : `RHR bpm (${dayOffsetLabel})`}
             </span>
           </span>
         </div>

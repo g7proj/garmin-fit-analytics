@@ -16,7 +16,9 @@ Production-grade, open-source, self-hosted multi-sport and biometric analytics p
 ```text
 src/
   app/                 # Layer 4: Mobile-first PWA views, auth UI, and API routes
-  components/          # Responsive mobile-first UI components (>= 44x44px touch targets)
+  components/
+    dashboard/         # Modular tab views (Today, Running, Sleep, Wellness, Lifting) & SVG telemetry charts
+    ui/                # Shared i18n dictionary, metric tooltips, theme controls, and unit formatters
   domain/
     auth/              # Invitation policy gate, Zod auth schemas, service_role guard
     ingestion/         # Layer 1: Stateless binary (.fit) & structured decoders

@@ -1,6 +1,7 @@
 "use client";
 
 import { Activity, Award, Flame, Timer } from "lucide-react";
+import { formatPaceSecPerKm as formatPace } from "@/components/ui/formatters";
 import type { Locale, UiDictionary } from "@/components/ui/i18n";
 import { MetricTooltip } from "@/components/ui/metric-tooltip";
 import type { RacePredictionsSummary } from "@/domain/analytics/running-advanced";
@@ -9,14 +10,6 @@ import type {
   RunningBenchmarks,
   WeeklyRunningSummary,
 } from "@/domain/analytics/running-insights";
-
-function formatPace(secPerKm: number | null): string {
-  if (secPerKm === null || !Number.isFinite(secPerKm) || secPerKm <= 0) return "—";
-  const rounded = Math.round(secPerKm);
-  const mins = Math.floor(rounded / 60);
-  const secs = rounded % 60;
-  return `${mins}:${String(secs).padStart(2, "0")} /km`;
-}
 
 function formatRaceDuration(sec: number): string {
   const h = Math.floor(sec / 3600);

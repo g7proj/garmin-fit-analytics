@@ -1,5 +1,6 @@
 "use client";
 
+import { formatClockTime } from "@/components/ui/formatters";
 import type {
   HypnogramSegment,
   SleepStage,
@@ -33,21 +34,6 @@ const STAGE_LABEL: Record<SleepStage, string> = {
   deep: "Deep",
 };
 
-function formatClockLabel(startIso: string, offsetSec: number, timezoneIana: string): string {
-  const dt = new Date(new Date(startIso).getTime() + offsetSec * 1000);
-  if (Number.isNaN(dt.getTime())) return "";
-  try {
-    return new Intl.DateTimeFormat("en-GB", {
-      timeZone: timezoneIana.trim() || "UTC",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).format(dt);
-  } catch {
-    return dt.toISOString().slice(11, 16);
-  }
-}
-
 export function SleepHypnogramChart({
   segments,
   totalWindowSec,
@@ -73,13 +59,13 @@ export function SleepHypnogramChart({
 
   const timeTicks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => ({
     x: padLeft + ratio * plotW,
-    label: formatClockLabel(sleepStartIso, Math.round(totalWindowSec * ratio), timezoneIana),
+    label: formatClockTime(sleepStartIso, Math.round(totalWindowSec * ratio), timezoneIana),
   }));
 
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
-      className="h-36 w-full"
+      className="block h-auto w-full"
       role="img"
       aria-label="Overnight sleep hypnogram"
     >
@@ -118,8 +104,8 @@ export function SleepHypnogramChart({
         const y = padTop + STAGE_ROW[seg.stage] * rowH + 3;
         const h = Math.max(6, rowH - 6);
         const durMin = Math.round(seg.duration_sec / 60);
-        const tStart = formatClockLabel(sleepStartIso, seg.start_offset_sec, timezoneIana);
-        const tEnd = formatClockLabel(sleepStartIso, seg.end_offset_sec, timezoneIana);
+        const tStart = formatClockTime(sleepStartIso, seg.start_offset_sec, timezoneIana);
+        const tEnd = formatClockTime(sleepStartIso, seg.end_offset_sec, timezoneIana);
 
         return (
           <rect

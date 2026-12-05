@@ -9,6 +9,11 @@ import {
 import { useMemo, useState } from "react";
 import { RecordSelectorRail } from "@/components/dashboard/record-selector-rail";
 import { RouteMap } from "@/components/dashboard/route-map";
+import {
+  formatDuration,
+  formatPaceFromMps,
+  formatPaceSecPerKm as formatPaceSec,
+} from "@/components/ui/formatters";
 import type { Locale, UiDictionary } from "@/components/ui/i18n";
 import { MetricTooltip } from "@/components/ui/metric-tooltip";
 import type { ThemePreference } from "@/components/ui/theme-language-controls";
@@ -55,30 +60,6 @@ interface RunningTabViewProps {
 type PeriodFilter = "30d" | "90d" | "all";
 type DistanceFilter = "all" | "short" | "medium" | "long";
 type SortBy = "date" | "distance" | "pace" | "ef";
-
-function formatDuration(sec: number): string {
-  const rounded = Math.max(0, Math.round(sec));
-  const h = Math.floor(rounded / 3600);
-  const m = Math.floor((rounded % 3600) / 60);
-  const s = rounded % 60;
-  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
-  return `${m}m ${String(s).padStart(2, "0")}s`;
-}
-
-function formatPaceFromMps(mps: number | null): string {
-  if (!mps || mps <= 0.4) return "—";
-  const secPerKm = Math.round(1000 / mps);
-  const m = Math.floor(secPerKm / 60);
-  const s = secPerKm % 60;
-  return `${m}:${String(s).padStart(2, "0")} /km`;
-}
-
-function formatPaceSec(secPerKm: number | null): string {
-  if (!secPerKm || secPerKm <= 0) return "—";
-  const m = Math.floor(secPerKm / 60);
-  const s = Math.round(secPerKm % 60);
-  return `${m}:${String(s).padStart(2, "0")} /km`;
-}
 
 function sessionBadgeMeta(
   sessionType: RunSessionType,

@@ -9,6 +9,7 @@ import {
 import { RecordSelectorRail } from "@/components/dashboard/record-selector-rail";
 import { SleepHypnogramChart } from "@/components/dashboard/sleep-hypnogram-chart";
 import { SleepTimelineChart } from "@/components/dashboard/sleep-timeline-chart";
+import { formatDuration as formatBaseDuration } from "@/components/ui/formatters";
 import type { Locale, UiDictionary } from "@/components/ui/i18n";
 import { MetricTooltip } from "@/components/ui/metric-tooltip";
 import type {
@@ -68,11 +69,7 @@ function getSleepTargetServerSnapshot(): 7 | 7.5 | 8 {
 }
 
 function formatDuration(sec: number): string {
-  const abs = Math.abs(Math.round(sec));
-  const h = Math.floor(abs / 3600);
-  const m = Math.floor((abs % 3600) / 60);
-  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
-  return `${m}m`;
+  return formatBaseDuration(Math.abs(sec), false);
 }
 
 function formatSleepDebt(debtSec: number | null): string {
@@ -524,7 +521,7 @@ export function SleepTabView({
             </p>
           )}
 
-          <SleepStagesBar sleep={selectedNight} />
+          <SleepStagesBar sleep={selectedNight} locale={locale} />
 
           <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
             <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
@@ -750,6 +747,7 @@ export function SleepTabView({
           strokeColor="#38bdf8"
           tooltip={dict.tooltips.sleep_duration}
           tooltipLabels={tooltipLabels}
+          locale={locale}
         />
         <BiometricTrendChart
           title={dict.labels.sleepScoreLabel}
@@ -759,6 +757,7 @@ export function SleepTabView({
           strokeColor="#6366f1"
           tooltip={dict.tooltips.sleep_score}
           tooltipLabels={tooltipLabels}
+          locale={locale}
         />
       </div>
     </section>

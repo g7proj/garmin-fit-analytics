@@ -8,6 +8,7 @@ import {
   StressBreakdownBar,
 } from "@/components/dashboard/biometrics-charts";
 import { RecordSelectorRail } from "@/components/dashboard/record-selector-rail";
+import { formatPaceSecPerKm } from "@/components/ui/formatters";
 import type { Locale, UiDictionary } from "@/components/ui/i18n";
 import { MetricTooltip } from "@/components/ui/metric-tooltip";
 import type {
@@ -142,7 +143,7 @@ export function WellnessTabView({
           </div>
           <div className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
             {kpis.hrv_delta_vs_30d_pct !== null
-              ? `${kpis.hrv_delta_vs_30d_pct >= 0 ? "+" : ""}${kpis.hrv_delta_vs_30d_pct}% vs 30d`
+              ? `${kpis.hrv_delta_vs_30d_pct >= 0 ? "+" : ""}${kpis.hrv_delta_vs_30d_pct}% vs 30${locale === "it" ? "g" : "d"}`
               : latestBio?.hrv_status && latestBio.hrv_status !== "NONE"
                 ? latestBio.hrv_status
                 : "—"}
@@ -151,7 +152,7 @@ export function WellnessTabView({
 
         <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
           <div className="flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)]">
-            <span className="truncate">RHR ({trendWindow}d)</span>
+            <span className="truncate">RHR ({trendWindow}{locale === "it" ? "g" : "d"})</span>
             <MetricTooltip copy={dict.tooltips.resting_hr} labels={tooltipLabels} />
           </div>
           <div className="mt-1 text-lg font-bold tabular-nums text-[var(--text-primary)]">
@@ -159,7 +160,7 @@ export function WellnessTabView({
           </div>
           <div className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
             {kpis.rhr_delta_vs_30d_bpm !== null
-              ? `${kpis.rhr_delta_vs_30d_bpm >= 0 ? "+" : ""}${kpis.rhr_delta_vs_30d_bpm} bpm vs 30d`
+              ? `${kpis.rhr_delta_vs_30d_bpm >= 0 ? "+" : ""}${kpis.rhr_delta_vs_30d_bpm} bpm vs 30${locale === "it" ? "g" : "d"}`
               : "—"}
           </div>
         </article>
@@ -203,7 +204,7 @@ export function WellnessTabView({
           </div>
           <div className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
             {kpis.respiration_delta_brpm !== null
-              ? `3d Δ ${kpis.respiration_delta_brpm >= 0 ? "+" : ""}${kpis.respiration_delta_brpm} vs 30d`
+              ? `3${locale === "it" ? "g" : "d"} Δ ${kpis.respiration_delta_brpm >= 0 ? "+" : ""}${kpis.respiration_delta_brpm} vs 30${locale === "it" ? "g" : "d"}`
               : "—"}
           </div>
         </article>
@@ -336,7 +337,7 @@ export function WellnessTabView({
 
             <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
               <div className="flex items-center gap-1 text-[var(--text-muted)]">
-                <span>Stress Avg</span>
+                <span>{locale === "it" ? "Stress medio" : "Stress Avg"}</span>
                 <MetricTooltip copy={dict.tooltips.daily_stress} labels={tooltipLabels} />
               </div>
               <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
@@ -346,7 +347,7 @@ export function WellnessTabView({
 
             <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
               <div className="flex items-center gap-1 text-[var(--text-muted)]">
-                <span>Steps</span>
+                <span>{locale === "it" ? "Passi" : "Steps"}</span>
                 <MetricTooltip copy={dict.tooltips.daily_steps} labels={tooltipLabels} />
               </div>
               <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
@@ -356,7 +357,7 @@ export function WellnessTabView({
 
             <div className="rounded-md bg-[var(--bg-surface-muted)] p-2">
               <div className="flex items-center gap-1 text-[var(--text-muted)]">
-                <span>Mass</span>
+                <span>{locale === "it" ? "Massa" : "Mass"}</span>
                 <MetricTooltip copy={dict.tooltips.body_mass} labels={tooltipLabels} />
               </div>
               <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
@@ -402,7 +403,7 @@ export function WellnessTabView({
                 <span>{dict.labels.stressDistribution}</span>
                 <MetricTooltip copy={dict.tooltips.stress_distribution} labels={tooltipLabels} />
               </div>
-              <StressBreakdownBar breakdown={selectedEntry.stress_breakdown} />
+              <StressBreakdownBar breakdown={selectedEntry.stress_breakdown} locale={locale} />
             </div>
           )}
 
@@ -414,9 +415,7 @@ export function WellnessTabView({
                 <span className="rounded bg-[var(--bg-surface-muted)] px-2 py-1 text-[var(--text-secondary)]">
                   LTHR: <strong>{selectedBiometric.lactate_threshold_hr_bpm} bpm</strong>
                   {selectedBiometric.lactate_threshold_pace_sec_per_km !== null
-                    ? ` (${Math.floor(selectedBiometric.lactate_threshold_pace_sec_per_km / 60)}:${String(
-                        selectedBiometric.lactate_threshold_pace_sec_per_km % 60,
-                      ).padStart(2, "0")} /km)`
+                    ? ` (${formatPaceSecPerKm(selectedBiometric.lactate_threshold_pace_sec_per_km)})`
                     : ""}
                 </span>
               )}
@@ -450,6 +449,7 @@ export function WellnessTabView({
           baselineBand={hrvBaseline}
           tooltip={dict.tooltips.overnight_hrv}
           tooltipLabels={tooltipLabels}
+          locale={locale}
         />
         <BiometricTrendChart
           title={dict.labels.restingHeartRate}
@@ -460,6 +460,7 @@ export function WellnessTabView({
           baselineBand={rhrBaseline}
           tooltip={dict.tooltips.resting_hr}
           tooltipLabels={tooltipLabels}
+          locale={locale}
         />
         <BiometricTrendChart
           title={dict.labels.bodyBatteryWake}
@@ -469,6 +470,7 @@ export function WellnessTabView({
           strokeColor="#a78bfa"
           tooltip={dict.tooltips.body_battery_wake}
           tooltipLabels={tooltipLabels}
+          locale={locale}
         />
       </div>
 
@@ -478,6 +480,7 @@ export function WellnessTabView({
         points={loadRecoverySeries}
         tooltip={dict.tooltips.load_vs_recovery}
         tooltipLabels={tooltipLabels}
+        locale={locale}
       />
     </section>
   );
