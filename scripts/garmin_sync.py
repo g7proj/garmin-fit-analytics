@@ -224,10 +224,21 @@ def _enrich_daily_record(
     record: dict[str, Any] = dict(uds_payload) if isinstance(uds_payload, dict) else {}
     record["calendarDate"] = day_str
 
-    # 1. VO2max from get_max_metrics
-    if isinstance(max_metrics, dict):
-        generic = max_metrics.get("generic") if isinstance(max_metrics.get("generic"), dict) else max_metrics
-        vo2 = generic.get("vo2MaxPreciseValue") or generic.get("vo2MaxValue")
+    # 1. VO2max from get_max_metrics (Garmin returns either list[dict] or dict)
+    mm_obj: dict[str, Any] | None = None
+    if isinstance(max_metrics, list) and max_metrics and isinstance(max_metrics[0], dict):
+        mm_obj = max_metrics[0]
+    elif isinstance(max_metrics, dict):
+        mm_obj = max_metrics
+    if isinstance(mm_obj, dict):
+        vo2_src = (
+            mm_obj.get("generic")
+            if isinstance(mm_obj.get("generic"), dict)
+            else mm_obj.get("running")
+            if isinstance(mm_obj.get("running"), dict)
+            else mm_obj
+        )
+        vo2 = vo2_src.get("vo2MaxPreciseValue") or vo2_src.get("vo2MaxValue")
         if isinstance(vo2, (int, float)) and vo2 > 0 and "vo2MaxValue" not in record:
             record["vo2MaxValue"] = round(float(vo2), 1)
 
@@ -637,8 +648,10 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     )
 
             hrv_payload = _call_optional(lambda d=day_str: garmin_client.get_hrv_data(d))
-            if isinstance(hrv_payload, dict) and hrv_payload.get("hrvSummary"):
-                hrv_bytes = json.dumps([hrv_payload.get("hrvSummary")]).encode("utf-8")
+            if isinstance(hrv_payload, dict) and isinstance(hrv_payload.get("hrvSummary"), dict):
+                hrv_summary = dict(hrv_payload["hrvSummary"])
+                hrv_summary.setdefault("calendarDate", day_str)
+                hrv_bytes = json.dumps([hrv_summary]).encode("utf-8")
                 resp = _upload_multipart_file(
                     session,
                     f"{base_url}/api/v1/ingest/biometrics",

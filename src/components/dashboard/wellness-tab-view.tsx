@@ -354,7 +354,14 @@ export function WellnessTabView({
                     />
                   </div>
                   <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
-                    {biometric.vo2max_running ?? "—"} · {biometric.hrv_status ?? "—"}
+                    {biometric.vo2max_running ?? "—"} ·{" "}
+                    {biometric.hrv_overnight_avg_ms !== null &&
+                    biometric.hrv_status &&
+                    biometric.hrv_status !== "NONE"
+                      ? `${Math.round(biometric.hrv_overnight_avg_ms)} ms (${biometric.hrv_status})`
+                      : biometric.hrv_overnight_avg_ms !== null
+                        ? `${Math.round(biometric.hrv_overnight_avg_ms)} ms`
+                        : (biometric.hrv_status ?? "—")}
                   </div>
                 </div>
               </div>

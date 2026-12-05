@@ -644,7 +644,10 @@ export async function parseGarminWellnessJsonBytes(
         existingSleep ? mergeSleepRecordDtos(existingSleep, sleep) : sleep,
       );
 
-      if (sleep.avg_overnight_hrv_ms !== null) {
+      const sleepHrvStatus = normalizeHrvStatus(
+        record["hrvStatus"] ?? asRecord(record["dailySleepDTO"])?.["hrvStatus"],
+      );
+      if (sleep.avg_overnight_hrv_ms !== null || sleepHrvStatus !== null) {
         const prevDaily =
           dailyByDate.get(sleep.calendar_date) ??
           createEmptyDailyBiometricDto(sleep.calendar_date);
@@ -653,6 +656,7 @@ export async function parseGarminWellnessJsonBytes(
           mergeDailyBiometricDtos(prevDaily, {
             calendar_date: sleep.calendar_date,
             hrv_overnight_avg_ms: sleep.avg_overnight_hrv_ms,
+            hrv_status: sleepHrvStatus,
           }),
         );
       }

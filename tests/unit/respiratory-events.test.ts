@@ -166,7 +166,9 @@ describe("respiratory event screening engine", () => {
           awakeSleepSeconds: 0,
           averageSpO2Value: 97,
           averageRespirationValue: 14.5,
+          avgOvernightHrv: 71,
         },
+        hrvStatus: "BALANCED",
         sleepHeartRate,
         wellnessEpochSPO2DataDTOList,
         wellnessEpochRespirationDataDTOList,
@@ -194,6 +196,8 @@ describe("respiratory event screening engine", () => {
     expect(rec?.spo2_min_pct).toBe(91);
     expect(rec?.est_odi3_per_hour).toBeGreaterThan(0);
     expect(rec?.respiratory_algorithm_version).toBe("1.0.0");
+    expect(parsed.dailyBiometrics[0]?.hrv_status).toBe("BALANCED");
+    expect(parsed.dailyBiometrics[0]?.hrv_overnight_avg_ms).toBe(71);
 
     // Verify backfilling streams onto an existing record with the same source_payload_hash
     if (rec) {
