@@ -148,9 +148,9 @@ Before reporting a task complete, the agent **must** run and pass all automated 
 1. **Static Analysis & Typecheck:** `typecheck` (`tsc --noEmit` / `mypy --strict`) -> **0 errors**.
 2. **Linter & Formatter:** `lint` (`eslint` / `biome` / `ruff`) -> **0 errors**.
 3. **Unit & Integration Tests:** Full test suite including parser edge cases and RLS policy checks -> **100% passing**.
-4. **Documentation Sync:** Update `README.md`, API schema docs, or architectural specifications in professional English whenever behavior, environment variables, or schemas change.
+4. **Documentation Sync (Mandatory Every Commit):** Keep documentation strictly synchronized **in the same commit** whenever API endpoints, database schemas, environment variables, sync workflows, domain algorithms, or UI navigation/tabs change (`README.md`, `.env.example`, `ARCHITECTURE.md`, and relevant `docs/`), written in clear professional English.
 
-> **Hard Stop Rule:** An agent must **never** disable a failing security test, weaken an RLS policy to `USING (true)`, cast types to `any` to silence compiler errors, or bypass binary upload validation to make a feature "work quickly." Fix the root cause or escalate clearly to the human engineer.
+> **Hard Stop Rule:** An agent must **never** disable a failing security test, weaken an RLS policy to `USING (true)`, cast types to `any` to silence compiler errors, bypass binary upload validation to make a feature "work quickly," or mark a task complete while documentation drifts from shipped code. Fix the root cause or escalate clearly to the human engineer.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
