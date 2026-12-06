@@ -170,7 +170,13 @@ export function BodyCompositionCard({
   readonly dict: UiDictionary;
   readonly locale: Locale;
 }) {
-  if (summary.latestMassKg === null && summary.avgActiveKcal7d === null) {
+  const hasExtended =
+    summary.latestLeanMassKg !== null ||
+    summary.latestWaterMassKg !== null ||
+    summary.latestBoneMassKg !== null ||
+    summary.latestBmrKcal !== null;
+
+  if (summary.latestMassKg === null && summary.avgActiveKcal7d === null && !hasExtended) {
     return null;
   }
 
@@ -235,6 +241,46 @@ export function BodyCompositionCard({
           </div>
         </div>
       </div>
+
+      {hasExtended && (
+        <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+          <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
+            <div className="text-[var(--text-muted)]">
+              {locale === "it" ? "Massa Magra" : "Lean Mass"}
+            </div>
+            <div className="mt-0.5 text-sm font-bold tabular-nums text-[var(--text-primary)]">
+              {summary.latestLeanMassKg !== null ? `${summary.latestLeanMassKg} kg` : "—"}
+            </div>
+          </div>
+          <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
+            <div className="text-[var(--text-muted)]">
+              {locale === "it" ? "Acqua" : "Body Water"}
+            </div>
+            <div className="mt-0.5 text-sm font-bold tabular-nums text-[var(--text-primary)]">
+              {summary.latestWaterMassKg !== null ? `${summary.latestWaterMassKg} kg` : "—"}
+              {summary.latestWaterPct !== null && (
+                <span className="ml-1 text-xs font-medium text-[var(--text-muted)]">
+                  ({summary.latestWaterPct}%)
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
+            <div className="text-[var(--text-muted)]">
+              {locale === "it" ? "Massa Ossea" : "Bone Mass"}
+            </div>
+            <div className="mt-0.5 text-sm font-bold tabular-nums text-[var(--text-primary)]">
+              {summary.latestBoneMassKg !== null ? `${summary.latestBoneMassKg} kg` : "—"}
+            </div>
+          </div>
+          <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
+            <div className="text-[var(--text-muted)]">BMR</div>
+            <div className="mt-0.5 text-sm font-bold tabular-nums text-[var(--text-primary)]">
+              {summary.latestBmrKcal !== null ? `${summary.latestBmrKcal} kcal` : "—"}
+            </div>
+          </div>
+        </div>
+      )}
     </article>
   );
 }

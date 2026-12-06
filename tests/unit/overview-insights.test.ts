@@ -83,6 +83,10 @@ describe("Overview Insights: Daily Action Brief & Body Composition", () => {
         ...createEmptyDailyBiometricDto(`2026-11-${day}`),
         body_mass_kg: idx >= 7 ? 74.0 : 75.0,
         body_fat_pct: idx === 13 ? 11.8 : null,
+        lean_body_mass_kg: idx === 13 ? 62.0 : null,
+        bone_mass_kg: idx === 13 ? 3.25 : null,
+        body_water_mass_kg: idx === 13 ? 44.4 : null,
+        bmr_kcal: idx === 13 ? 1760 : null,
         active_kilocalories: 650,
       };
     });
@@ -93,6 +97,11 @@ describe("Overview Insights: Daily Action Brief & Body Composition", () => {
     expect(summary.rolling14dMassKg).toBe(74.5);
     expect(summary.massDeltaVs14dKg).toBe(-0.5);
     expect(summary.latestBodyFatPct).toBe(11.8);
+    expect(summary.latestLeanMassKg).toBe(62.0);
+    expect(summary.latestBoneMassKg).toBe(3.25);
+    expect(summary.latestWaterMassKg).toBe(44.4);
+    expect(summary.latestWaterPct).toBe(60.0);
+    expect(summary.latestBmrKcal).toBe(1760);
     expect(summary.avgActiveKcal7d).toBe(650);
     expect(summary.points).toHaveLength(14);
   });

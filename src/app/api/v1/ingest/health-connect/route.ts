@@ -14,7 +14,7 @@ import { resolveLocalCalendarDate } from "@/domain/ingestion/workout-dto";
 import type { Json } from "@/server/db/database.types";
 import { createAnonRpcClient, createRlsServerClient } from "@/server/supabase/server";
 
-const MAX_WEBHOOK_PAYLOAD_BYTES = 262_144;
+const MAX_WEBHOOK_PAYLOAD_BYTES = 1_048_576;
 
 function parseRpcResult(val: unknown): { authorized: boolean; upserted: number } | null {
   if (typeof val !== "object" || val === null || Array.isArray(val)) return null;
@@ -105,6 +105,10 @@ export async function POST(request: Request): Promise<NextResponse> {
       measured_at: entry.measured_at,
       body_mass_kg: entry.body_mass_kg,
       body_fat_pct: entry.body_fat_pct,
+      lean_body_mass_kg: entry.lean_body_mass_kg,
+      bone_mass_kg: entry.bone_mass_kg,
+      body_water_mass_kg: entry.body_water_mass_kg,
+      bmr_kcal: entry.bmr_kcal,
     }));
 
     const { data: rpcData, error: rpcErr } = await anonClient.rpc(
@@ -200,6 +204,10 @@ export async function POST(request: Request): Promise<NextResponse> {
         calendar_date: entry.calendar_date,
         body_mass_kg: entry.body_mass_kg,
         body_fat_pct: entry.body_fat_pct,
+        lean_body_mass_kg: entry.lean_body_mass_kg,
+        bone_mass_kg: entry.bone_mass_kg,
+        body_water_mass_kg: entry.body_water_mass_kg,
+        bmr_kcal: entry.bmr_kcal,
       },
     );
 

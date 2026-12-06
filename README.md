@@ -72,7 +72,7 @@ tests/
 - `POST /api/v1/ingest/preflight` — Client-side SHA-256 batch deduplication check (`1..500` workout & sleep hashes).
 - `POST /api/v1/ingest/workout` — Multipart `.fit`, `.tcx`, `.gpx`, and `.zip` workout ingestion with RLS persistence.
 - `POST /api/v1/ingest/biometrics` — Multipart `.fit` monitoring/sleep, Garmin Connect `.json`/`.csv`, and `.zip` wellness ingestion with non-destructive `COALESCE` upserts.
-- `POST /api/v1/ingest/health-connect` — Android Health Connect webhook ingestion (body mass & body fat %) authenticated via revocable `Bearer` token (`SECURITY DEFINER` scoped RPC) or active RLS session.
+- `POST /api/v1/ingest/health-connect` — Android Health Connect webhook ingestion (body mass, body fat %, lean mass, bone mass, body water, and BMR) authenticated via revocable `Bearer` token (`SECURITY DEFINER` scoped RPC) or active RLS session.
 - `GET / POST / DELETE /api/v1/ingest/health-connect/token` — Manage the caller's personal revocable Health Connect webhook token under RLS.
 - `POST /api/v1/ingest/preview` — Stateless in-memory Garmin export inspector for local preview mode.
 

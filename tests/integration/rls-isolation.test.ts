@@ -384,6 +384,10 @@ describe("PostgreSQL Multi-Tenant Row-Level Security (RLS) Isolation Suite", () 
             measured_at: "2026-12-06T07:15:00Z",
             body_mass_kg: 74.35,
             body_fat_pct: 12.4,
+            lean_body_mass_kg: 62.1,
+            bone_mass_kg: 3.25,
+            body_water_mass_kg: 44.1,
+            bmr_kcal: 1755,
           },
         ]),
       ]);
@@ -397,13 +401,21 @@ describe("PostgreSQL Multi-Tenant Row-Level Security (RLS) Isolation Suite", () 
       resting_hr_bpm: number;
       body_mass_kg: string;
       body_fat_pct: string;
+      lean_body_mass_kg: string;
+      bone_mass_kg: string;
+      body_water_mass_kg: string;
+      bmr_kcal: number;
     }>(
       TENANT_A_ID,
-      `SELECT resting_hr_bpm, body_mass_kg, body_fat_pct FROM public.daily_biometrics WHERE calendar_date = '2026-12-06';`,
+      `SELECT resting_hr_bpm, body_mass_kg, body_fat_pct, lean_body_mass_kg, bone_mass_kg, body_water_mass_kg, bmr_kcal FROM public.daily_biometrics WHERE calendar_date = '2026-12-06';`,
     );
     expect(tenantABio.rows[0]?.resting_hr_bpm).toBe(47);
     expect(Number(tenantABio.rows[0]?.body_mass_kg)).toBe(74.35);
     expect(Number(tenantABio.rows[0]?.body_fat_pct)).toBe(12.4);
+    expect(Number(tenantABio.rows[0]?.lean_body_mass_kg)).toBe(62.1);
+    expect(Number(tenantABio.rows[0]?.bone_mass_kg)).toBe(3.25);
+    expect(Number(tenantABio.rows[0]?.body_water_mass_kg)).toBe(44.1);
+    expect(tenantABio.rows[0]?.bmr_kcal).toBe(1755);
 
     const tenantAProfile = await runAsAuthenticatedTenant<{ body_mass_kg: string }>(
       TENANT_A_ID,

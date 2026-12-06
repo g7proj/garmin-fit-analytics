@@ -141,7 +141,15 @@ class TestGarminBodyCompositionSync(unittest.TestCase):
                 {"calendar_date": "2026-12-01", "body_mass_kg": 75.0},  # outside window
                 {"calendar_date": "2026-12-04", "body_mass_kg": 74.4, "body_fat_pct": 12.2},  # already on Garmin
                 {"calendar_date": "2026-12-05", "body_mass_kg": 74.2, "body_fat_pct": None},
-                {"calendar_date": "2026-12-06", "body_mass_kg": 74.0, "body_fat_pct": 12.0},
+                {
+                    "calendar_date": "2026-12-06",
+                    "body_mass_kg": 74.0,
+                    "body_fat_pct": 12.0,
+                    "lean_body_mass_kg": 61.8,
+                    "bone_mass_kg": 3.25,
+                    "body_water_mass_kg": 44.4,
+                    "bmr_kcal": 1755,
+                },
                 {"calendar_date": "2026-12-06", "body_mass_kg": 10.0},  # implausible ignored
             ]
         }
@@ -154,9 +162,53 @@ class TestGarminBodyCompositionSync(unittest.TestCase):
         self.assertEqual(
             to_push,
             [
-                ("2026-12-05", 74.2, None),
-                ("2026-12-06", 74.0, 12.0),
+                {
+                    "calendar_date": "2026-12-05",
+                    "body_mass_kg": 74.2,
+                    "body_fat_pct": None,
+                    "lean_body_mass_kg": None,
+                    "bone_mass_kg": None,
+                    "body_water_mass_kg": None,
+                    "bmr_kcal": None,
+                },
+                {
+                    "calendar_date": "2026-12-06",
+                    "body_mass_kg": 74.0,
+                    "body_fat_pct": 12.0,
+                    "lean_body_mass_kg": 61.8,
+                    "bone_mass_kg": 3.25,
+                    "body_water_mass_kg": 44.4,
+                    "bmr_kcal": 1755,
+                },
             ],
+        )
+
+    def test_extracts_extended_garmin_body_composition_fields(self) -> None:
+        payload = {
+            "dateWeightList": [
+                {
+                    "calendarDate": "2026-12-06",
+                    "weight": 84300.0,
+                    "bodyFat": 22.8,
+                    "muscleMass": 65100.0,
+                    "boneMass": 3300.0,
+                    "bodyWater": 52.2,
+                    "basalMet": 1755,
+                    "timestampGMT": 9000,
+                }
+            ]
+        }
+        result = garmin_sync._extract_daily_body_composition_map(payload)
+        self.assertEqual(
+            result["2026-12-06"],
+            {
+                "weightGrams": 84300.0,
+                "bodyFatPercentage": 22.8,
+                "leanBodyMassKg": 65.1,
+                "boneMassKg": 3.3,
+                "bodyWater": 52.2,
+                "bmrKcal": 1755.0,
+            },
         )
 
 

@@ -3,6 +3,7 @@ import {
   extractIngestTokenFromHeaders,
   isHealthConnectTestPayload,
   MAX_HEALTH_CONNECT_ENTRIES,
+  MAX_HEALTH_CONNECT_RAW_RECORDS,
   parseHealthConnectPayload,
 } from "@/domain/ingestion/health-connect-parser";
 
@@ -26,6 +27,10 @@ describe("parseHealthConnectPayload", () => {
       measured_at: "2026-12-06T07:15:00.000Z",
       body_mass_kg: 74.5,
       body_fat_pct: 12.4,
+      lean_body_mass_kg: null,
+      bone_mass_kg: null,
+      body_water_mass_kg: null,
+      bmr_kcal: null,
     });
   });
 
@@ -78,6 +83,10 @@ describe("parseHealthConnectPayload", () => {
         measured_at: null,
         body_mass_kg: 74.2,
         body_fat_pct: 12.2,
+        lean_body_mass_kg: null,
+        bone_mass_kg: null,
+        body_water_mass_kg: null,
+        bmr_kcal: null,
       });
     }
 
@@ -145,10 +154,22 @@ describe("parseHealthConnectPayload", () => {
       errorCode: "NO_MEASUREMENTS_FOUND",
     });
 
-    const oversized = Array.from({ length: MAX_HEALTH_CONNECT_ENTRIES + 1 }, () => ({
+    const oversizedDaily = Array.from({ length: MAX_HEALTH_CONNECT_ENTRIES + 1 }, (_, idx) => {
+      const d = new Date(Date.UTC(2026, 0, 1 + idx));
+      return {
+        calendar_date: d.toISOString().slice(0, 10),
+        weight_kg: 74.0,
+      };
+    });
+    expect(parseHealthConnectPayload(oversizedDaily)).toMatchObject({
+      ok: false,
+      errorCode: "TOO_MANY_ENTRIES",
+    });
+
+    const oversizedRaw = Array.from({ length: MAX_HEALTH_CONNECT_RAW_RECORDS + 1 }, () => ({
       weight_kg: 74.0,
     }));
-    expect(parseHealthConnectPayload(oversized)).toMatchObject({
+    expect(parseHealthConnectPayload(oversizedRaw)).toMatchObject({
       ok: false,
       errorCode: "TOO_MANY_ENTRIES",
     });
@@ -183,7 +204,7 @@ describe("isHealthConnectTestPayload and HC Webhook v1.9.34 compatibility", () =
     expect(isHealthConnectTestPayload([])).toBe(false);
   });
 
-  it("decodes HC Webhook v1.9.34 real payload and ignores extra body composition arrays cleanly", () => {
+  it("decodes HC Webhook v1.9.34 real payload including lean mass, bone mass, water mass, and BMR", () => {
     const realV1934 = {
       timestamp: "2026-12-06T13:11:03.081034+01:00",
       app_version: "1.9.34",
@@ -206,7 +227,30 @@ describe("isHealthConnectTestPayload and HC Webhook v1.9.34 compatibility", () =
         measured_at: "2026-12-06T06:45:00.000Z",
         body_mass_kg: 84.3,
         body_fat_pct: 22.8,
+        lean_body_mass_kg: 65.1,
+        bone_mass_kg: 3.3,
+        body_water_mass_kg: 44.0,
+        bmr_kcal: 1755,
       },
     ]);
+
+    const directSdkRes = parseHealthConnectPayload({
+      data: {
+        leanBodyMass: [{ mass: { inKilograms: 62.5 }, time: "2026-12-06T06:30:00Z" }],
+        boneMass: [{ mass: { inGrams: 3150 }, time: "2026-12-06T06:30:00Z" }],
+        bodyWaterMass: [{ mass: { inPounds: 97.0 }, time: "2026-12-06T06:30:00Z" }],
+        basalMetabolicRate: [
+          { basalMetabolicRate: { inKilocaloriesPerDay: 1810 }, time: "2026-12-06T06:30:00Z" },
+        ],
+      },
+    });
+    expect(directSdkRes.ok).toBe(true);
+    if (!directSdkRes.ok) return;
+    expect(directSdkRes.entries[0]).toMatchObject({
+      lean_body_mass_kg: 62.5,
+      bone_mass_kg: 3.15,
+      body_water_mass_kg: 44.0,
+      bmr_kcal: 1810,
+    });
   });
 });

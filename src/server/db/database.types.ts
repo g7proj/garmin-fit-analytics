@@ -580,6 +580,10 @@ export type Database = {
           vigorous_intensity_min: number | null;
           body_mass_kg: number | null;
           body_fat_pct: number | null;
+          lean_body_mass_kg: number | null;
+          bone_mass_kg: number | null;
+          body_water_mass_kg: number | null;
+          bmr_kcal: number | null;
           vo2max_running: number | null;
           lactate_threshold_hr_bpm: number | null;
           lactate_threshold_pace_sec_per_km: number | null;
@@ -628,6 +632,10 @@ export type Database = {
           vigorous_intensity_min?: number | null;
           body_mass_kg?: number | null;
           body_fat_pct?: number | null;
+          lean_body_mass_kg?: number | null;
+          bone_mass_kg?: number | null;
+          body_water_mass_kg?: number | null;
+          bmr_kcal?: number | null;
           vo2max_running?: number | null;
           lactate_threshold_hr_bpm?: number | null;
           lactate_threshold_pace_sec_per_km?: number | null;
@@ -673,6 +681,10 @@ export type Database = {
           vigorous_intensity_min?: number | null;
           body_mass_kg?: number | null;
           body_fat_pct?: number | null;
+          lean_body_mass_kg?: number | null;
+          bone_mass_kg?: number | null;
+          body_water_mass_kg?: number | null;
+          bmr_kcal?: number | null;
           vo2max_running?: number | null;
           lactate_threshold_hr_bpm?: number | null;
           lactate_threshold_pace_sec_per_km?: number | null;

@@ -6,14 +6,20 @@
 import { CalendarDateSchema } from "@/domain/biometrics/biometric-dto";
 import { resolveLocalCalendarDate } from "@/domain/ingestion/workout-dto";
 
+export const MAX_HEALTH_CONNECT_RAW_RECORDS = 2000;
 export const MAX_HEALTH_CONNECT_ENTRIES = 200;
 const LBS_TO_KG = 0.45359237;
+const WATTS_TO_KCAL_PER_DAY = 86_400 / 4184;
 
 export interface HealthConnectMeasurementEntry {
   readonly calendar_date: string | null;
   readonly measured_at: string | null;
   readonly body_mass_kg: number | null;
   readonly body_fat_pct: number | null;
+  readonly lean_body_mass_kg: number | null;
+  readonly bone_mass_kg: number | null;
+  readonly body_water_mass_kg: number | null;
+  readonly bmr_kcal: number | null;
 }
 
 export type HealthConnectParseResult =
@@ -26,6 +32,15 @@ export type HealthConnectParseResult =
       readonly errorCode: "EMPTY_PAYLOAD" | "TOO_MANY_ENTRIES" | "NO_MEASUREMENTS_FOUND";
       readonly message: string;
     };
+
+type MeasurementMode =
+  | "both"
+  | "weight"
+  | "body_fat"
+  | "lean_body_mass"
+  | "bone_mass"
+  | "body_water_mass"
+  | "bmr";
 
 function asRecord(val: unknown): Record<string, unknown> | null {
   return typeof val === "object" && val !== null && !Array.isArray(val)
@@ -49,14 +64,9 @@ function roundTo(val: number, decimals: number): number {
   return Math.round(val * factor) / factor;
 }
 
-function boundMassKg(kg: number | null): number | null {
-  if (kg === null || kg < 20 || kg > 300) return null;
-  return roundTo(kg, 2);
-}
-
-function boundBodyFatPct(pct: number | null): number | null {
-  if (pct === null || pct < 1 || pct > 75) return null;
-  return roundTo(pct, 1);
+function boundRange(val: number | null, min: number, max: number, decimals: number): number | null {
+  if (val === null || val < min || val > max) return null;
+  return roundTo(val, decimals);
 }
 
 function parseIsoTimestamp(val: unknown): string | null {
@@ -78,64 +88,120 @@ function parseCalendarDate(val: unknown): string | null {
   return CalendarDateSchema.safeParse(trimmed).success ? trimmed : null;
 }
 
-function extractMassKgFromRecord(obj: Record<string, unknown>): number | null {
-  const nestedWeight = asRecord(obj["weight"]);
-  if (nestedWeight) {
-    const inKg = asFiniteNumber(nestedWeight["inKilograms"] ?? nestedWeight["kg"]);
-    if (inKg !== null) return boundMassKg(inKg);
-    const inGrams = asFiniteNumber(nestedWeight["inGrams"] ?? nestedWeight["grams"]);
-    if (inGrams !== null) return boundMassKg(inGrams / 1000);
-    const inPounds = asFiniteNumber(nestedWeight["inPounds"] ?? nestedWeight["lbs"]);
-    if (inPounds !== null) return boundMassKg(inPounds * LBS_TO_KG);
-  }
-
-  const kgDirect = asFiniteNumber(
-    obj["body_mass_kg"] ??
-      obj["weight_kg"] ??
-      obj["weightKg"] ??
-      obj["kilograms"] ??
-      obj["kg"] ??
-      obj["inKilograms"],
-  );
-  if (kgDirect !== null) return boundMassKg(kgDirect);
-
-  const gramsDirect = asFiniteNumber(obj["weight_grams"] ?? obj["weightGrams"] ?? obj["inGrams"]);
-  if (gramsDirect !== null) return boundMassKg(gramsDirect / 1000);
-
-  const lbsDirect = asFiniteNumber(obj["weight_lbs"] ?? obj["lbs"] ?? obj["inPounds"]);
-  if (lbsDirect !== null) return boundMassKg(lbsDirect * LBS_TO_KG);
-
-  const genericVal = asFiniteNumber(obj["weight"] ?? obj["value"]);
-  if (genericVal !== null) {
-    return boundMassKg(genericVal > 1000 ? genericVal / 1000 : genericVal);
+function pickFirstNumber(obj: Record<string, unknown>, keys: readonly string[]): number | null {
+  for (const key of keys) {
+    const num = asFiniteNumber(obj[key]);
+    if (num !== null) return num;
   }
   return null;
 }
 
-function extractBodyFatPctFromRecord(obj: Record<string, unknown>): number | null {
+function extractNestedMassKg(
+  obj: Record<string, unknown>,
+  nestedKey: string,
+  minKg: number,
+  maxKg: number,
+  allowGenericWeight = false,
+): number | null {
+  const nested = asRecord(obj[nestedKey]);
+  if (nested) {
+    const inKg = asFiniteNumber(nested["inKilograms"] ?? nested["kilograms"] ?? nested["kg"]);
+    if (inKg !== null) return boundRange(inKg, minKg, maxKg, 2);
+    const inGrams = asFiniteNumber(nested["inGrams"] ?? nested["grams"]);
+    if (inGrams !== null) return boundRange(inGrams / 1000, minKg, maxKg, 2);
+    const inPounds = asFiniteNumber(nested["inPounds"] ?? nested["lbs"]);
+    if (inPounds !== null) return boundRange(inPounds * LBS_TO_KG, minKg, maxKg, 2);
+  }
+
+  const directKg = pickFirstNumber(obj, ["kilograms", "kg", "inKilograms"]);
+  if (directKg !== null) return boundRange(directKg, minKg, maxKg, 2);
+
+  const directGrams = pickFirstNumber(obj, ["grams", "inGrams"]);
+  if (directGrams !== null) return boundRange(directGrams / 1000, minKg, maxKg, 2);
+
+  const directLbs = pickFirstNumber(obj, ["lbs", "inPounds"]);
+  if (directLbs !== null) return boundRange(directLbs * LBS_TO_KG, minKg, maxKg, 2);
+
+  if (allowGenericWeight) {
+    const genericVal = asFiniteNumber(obj["weight"] ?? obj["value"]);
+    if (genericVal !== null) {
+      return boundRange(genericVal > 1000 ? genericVal / 1000 : genericVal, minKg, maxKg, 2);
+    }
+  }
+  return null;
+}
+
+function extractMassKg(obj: Record<string, unknown>): number | null {
+  const explicitKg = pickFirstNumber(obj, ["body_mass_kg", "weight_kg", "weightKg"]);
+  if (explicitKg !== null) return boundRange(explicitKg, 20, 300, 2);
+
+  const explicitGrams = pickFirstNumber(obj, ["weight_grams", "weightGrams"]);
+  if (explicitGrams !== null) return boundRange(explicitGrams / 1000, 20, 300, 2);
+
+  const explicitLbs = asFiniteNumber(obj["weight_lbs"]);
+  if (explicitLbs !== null) return boundRange(explicitLbs * LBS_TO_KG, 20, 300, 2);
+
+  return extractNestedMassKg(obj, "weight", 20, 300, true);
+}
+
+function extractBodyFatPct(obj: Record<string, unknown>): number | null {
   const nestedPct = asRecord(obj["percentage"]);
   if (nestedPct) {
-    const pct = boundBodyFatPct(asFiniteNumber(nestedPct["value"]));
+    const pct = boundRange(asFiniteNumber(nestedPct["value"]), 1, 75, 1);
     if (pct !== null) return pct;
   }
 
-  return boundBodyFatPct(
-    asFiniteNumber(
-      obj["body_fat_pct"] ??
-        obj["body_fat_percentage"] ??
-        obj["bodyFatPercentage"] ??
-        obj["body_fat"] ??
-        obj["bodyFat"] ??
-        obj["percentage"] ??
-        obj["percent"],
-    ),
+  return boundRange(
+    pickFirstNumber(obj, [
+      "body_fat_pct",
+      "body_fat_percentage",
+      "bodyFatPercentage",
+      "body_fat",
+      "bodyFat",
+      "percentage",
+      "percent",
+    ]),
+    1,
+    75,
+    1,
   );
+}
+
+function extractBmrKcal(obj: Record<string, unknown>, allowGenericFields: boolean): number | null {
+  const nested = asRecord(obj["basalMetabolicRate"]);
+  if (nested) {
+    const inKcal = asFiniteNumber(nested["inKilocaloriesPerDay"] ?? nested["kilocaloriesPerDay"]);
+    if (inKcal !== null) return boundRange(Math.round(inKcal), 500, 6000, 0);
+    const inWatts = asFiniteNumber(nested["inWatts"] ?? nested["watts"]);
+    if (inWatts !== null) {
+      return boundRange(Math.round(inWatts * WATTS_TO_KCAL_PER_DAY), 500, 6000, 0);
+    }
+  }
+
+  const flatKcal = pickFirstNumber(obj, [
+    "bmr_kcal",
+    "bmrKcal",
+    ...(allowGenericFields
+      ? ["kilocaloriesPerDay", "kcal_per_day", "kcal", "inKilocaloriesPerDay"]
+      : []),
+  ]);
+  if (flatKcal !== null) return boundRange(Math.round(flatKcal), 500, 6000, 0);
+
+  const flatWatts = pickFirstNumber(obj, [
+    "bmr_watts",
+    "bmrWatts",
+    ...(allowGenericFields ? ["watts", "inWatts"] : []),
+  ]);
+  if (flatWatts !== null) {
+    return boundRange(Math.round(flatWatts * WATTS_TO_KCAL_PER_DAY), 500, 6000, 0);
+  }
+  return null;
 }
 
 function extractEntryFromRecord(
   obj: Record<string, unknown>,
   fallbackTimestamp: string | null,
-  mode: "both" | "weight" | "body_fat",
+  mode: MeasurementMode,
 ): HealthConnectMeasurementEntry | null {
   const explicitDate = parseCalendarDate(
     obj["calendar_date"] ?? obj["calendarDate"] ?? obj["date"],
@@ -147,32 +213,91 @@ function extractEntryFromRecord(
 
   let massKg: number | null = null;
   let fatPct: number | null = null;
+  let leanMassKg: number | null = null;
+  let boneMassKg: number | null = null;
+  let waterMassKg: number | null = null;
+  let bmrKcal: number | null = null;
 
   if (mode === "weight") {
-    massKg = extractMassKgFromRecord(obj);
+    massKg = extractMassKg(obj);
   } else if (mode === "body_fat") {
-    fatPct =
-      extractBodyFatPctFromRecord(obj) ?? boundBodyFatPct(asFiniteNumber(obj["value"]));
+    fatPct = extractBodyFatPct(obj) ?? boundRange(asFiniteNumber(obj["value"]), 1, 75, 1);
+  } else if (mode === "lean_body_mass") {
+    leanMassKg =
+      boundRange(pickFirstNumber(obj, ["lean_body_mass_kg", "leanBodyMassKg"]), 10, 250, 2) ??
+      extractNestedMassKg(obj, "mass", 10, 250);
+  } else if (mode === "bone_mass") {
+    boneMassKg =
+      boundRange(pickFirstNumber(obj, ["bone_mass_kg", "boneMassKg"]), 0.5, 20, 2) ??
+      extractNestedMassKg(obj, "mass", 0.5, 20);
+  } else if (mode === "body_water_mass") {
+    waterMassKg =
+      boundRange(pickFirstNumber(obj, ["body_water_mass_kg", "bodyWaterMassKg"]), 5, 200, 2) ??
+      extractNestedMassKg(obj, "mass", 5, 200);
+  } else if (mode === "bmr") {
+    bmrKcal = extractBmrKcal(obj, true);
   } else {
-    massKg = extractMassKgFromRecord(obj);
-    fatPct = extractBodyFatPctFromRecord(obj);
+    massKg = extractMassKg(obj);
+    fatPct = extractBodyFatPct(obj);
+    leanMassKg = boundRange(
+      pickFirstNumber(obj, ["lean_body_mass_kg", "leanBodyMassKg"]),
+      10,
+      250,
+      2,
+    );
+    boneMassKg = boundRange(
+      pickFirstNumber(obj, ["bone_mass_kg", "boneMassKg"]),
+      0.5,
+      20,
+      2,
+    );
+    waterMassKg = boundRange(
+      pickFirstNumber(obj, ["body_water_mass_kg", "bodyWaterMassKg"]),
+      5,
+      200,
+      2,
+    );
+    bmrKcal = extractBmrKcal(obj, false);
   }
 
-  if (massKg === null && fatPct === null) return null;
+  if (
+    massKg === null &&
+    fatPct === null &&
+    leanMassKg === null &&
+    boneMassKg === null &&
+    waterMassKg === null &&
+    bmrKcal === null
+  ) {
+    return null;
+  }
 
   return {
     calendar_date: explicitDate,
     measured_at: measuredAt,
     body_mass_kg: massKg,
     body_fat_pct: fatPct,
+    lean_body_mass_kg: leanMassKg,
+    bone_mass_kg: boneMassKg,
+    body_water_mass_kg: waterMassKg,
+    bmr_kcal: bmrKcal,
   };
 }
 
 interface CandidateItem {
   readonly record: Record<string, unknown>;
-  readonly mode: "both" | "weight" | "body_fat";
+  readonly mode: MeasurementMode;
   readonly fallbackTimestamp: string | null;
 }
+
+const ARRAY_MODE_MAP: readonly { keys: readonly string[]; mode: MeasurementMode }[] = [
+  { keys: ["measurements", "records"], mode: "both" },
+  { keys: ["weight"], mode: "weight" },
+  { keys: ["body_fat", "bodyFat", "body_fat_percentage"], mode: "body_fat" },
+  { keys: ["lean_body_mass", "leanBodyMass"], mode: "lean_body_mass" },
+  { keys: ["bone_mass", "boneMass"], mode: "bone_mass" },
+  { keys: ["body_water_mass", "bodyWaterMass"], mode: "body_water_mass" },
+  { keys: ["basal_metabolic_rate", "basalMetabolicRate", "bmr"], mode: "bmr" },
+];
 
 function collectCandidateItems(payload: unknown): CandidateItem[] {
   if (Array.isArray(payload)) {
@@ -196,30 +321,13 @@ function collectCandidateItems(payload: unknown): CandidateItem[] {
     }
   }
 
-  for (const listKey of ["measurements", "records"] as const) {
-    const list = container[listKey];
-    if (Array.isArray(list)) {
+  for (const mapping of ARRAY_MODE_MAP) {
+    for (const key of mapping.keys) {
+      const list = container[key];
+      if (!Array.isArray(list)) continue;
       for (const item of list) {
         const rec = asRecord(item);
-        if (rec) items.push({ record: rec, mode: "both", fallbackTimestamp: rootTs });
-      }
-    }
-  }
-
-  const weightList = container["weight"];
-  if (Array.isArray(weightList)) {
-    for (const item of weightList) {
-      const rec = asRecord(item);
-      if (rec) items.push({ record: rec, mode: "weight", fallbackTimestamp: rootTs });
-    }
-  }
-
-  for (const fatKey of ["body_fat", "bodyFat", "body_fat_percentage"] as const) {
-    const fatList = container[fatKey];
-    if (Array.isArray(fatList)) {
-      for (const item of fatList) {
-        const rec = asRecord(item);
-        if (rec) items.push({ record: rec, mode: "body_fat", fallbackTimestamp: rootTs });
+        if (rec) items.push({ record: rec, mode: mapping.mode, fallbackTimestamp: rootTs });
       }
     }
   }
@@ -240,10 +348,26 @@ export function isHealthConnectTestPayload(payload: unknown): boolean {
   return asRecord(payload)?.["test"] === true;
 }
 
+function mergeMeasurementEntries(
+  primary: HealthConnectMeasurementEntry,
+  secondary: HealthConnectMeasurementEntry,
+): HealthConnectMeasurementEntry {
+  return {
+    calendar_date: primary.calendar_date ?? secondary.calendar_date,
+    measured_at: primary.measured_at ?? secondary.measured_at,
+    body_mass_kg: primary.body_mass_kg ?? secondary.body_mass_kg,
+    body_fat_pct: primary.body_fat_pct ?? secondary.body_fat_pct,
+    lean_body_mass_kg: primary.lean_body_mass_kg ?? secondary.lean_body_mass_kg,
+    bone_mass_kg: primary.bone_mass_kg ?? secondary.bone_mass_kg,
+    body_water_mass_kg: primary.body_water_mass_kg ?? secondary.body_water_mass_kg,
+    bmr_kcal: primary.bmr_kcal ?? secondary.bmr_kcal,
+  };
+}
+
 /**
  * Parses and validates Android Health Connect webhook JSON payloads into normalized
- * weight and body fat measurements, deduplicating multiple same-day readings by
- * keeping the latest timestamp while merging weight + body fat for that day.
+ * body composition measurements, deduplicating multiple same-day readings by
+ * keeping the latest timestamp while merging distinct metrics for that day.
  */
 export function parseHealthConnectPayload(
   payload: unknown,
@@ -266,11 +390,11 @@ export function parseHealthConnectPayload(
     };
   }
 
-  if (candidates.length > MAX_HEALTH_CONNECT_ENTRIES) {
+  if (candidates.length > MAX_HEALTH_CONNECT_RAW_RECORDS) {
     return {
       ok: false,
       errorCode: "TOO_MANY_ENTRIES",
-      message: `Payload exceeds maximum of ${MAX_HEALTH_CONNECT_ENTRIES} measurements per request.`,
+      message: `Payload exceeds maximum of ${MAX_HEALTH_CONNECT_RAW_RECORDS} raw records per request.`,
     };
   }
 
@@ -305,22 +429,12 @@ export function parseHealthConnectPayload(
     if (tsMs >= existing.tsMs) {
       groupedByDay.set(dedupeKey, {
         tsMs,
-        entry: {
-          calendar_date: parsed.calendar_date ?? existing.entry.calendar_date,
-          measured_at: parsed.measured_at ?? existing.entry.measured_at,
-          body_mass_kg: parsed.body_mass_kg ?? existing.entry.body_mass_kg,
-          body_fat_pct: parsed.body_fat_pct ?? existing.entry.body_fat_pct,
-        },
+        entry: mergeMeasurementEntries(parsed, existing.entry),
       });
     } else {
       groupedByDay.set(dedupeKey, {
         tsMs: existing.tsMs,
-        entry: {
-          calendar_date: existing.entry.calendar_date ?? parsed.calendar_date,
-          measured_at: existing.entry.measured_at ?? parsed.measured_at,
-          body_mass_kg: existing.entry.body_mass_kg ?? parsed.body_mass_kg,
-          body_fat_pct: existing.entry.body_fat_pct ?? parsed.body_fat_pct,
-        },
+        entry: mergeMeasurementEntries(existing.entry, parsed),
       });
     }
   }
@@ -330,7 +444,15 @@ export function parseHealthConnectPayload(
     return {
       ok: false,
       errorCode: "NO_MEASUREMENTS_FOUND",
-      message: "No plausible body mass (20-300 kg) or body fat (1-75%) measurements found.",
+      message: "No plausible body composition measurements found.",
+    };
+  }
+
+  if (entries.length > MAX_HEALTH_CONNECT_ENTRIES) {
+    return {
+      ok: false,
+      errorCode: "TOO_MANY_ENTRIES",
+      message: `Payload exceeds maximum of ${MAX_HEALTH_CONNECT_ENTRIES} daily entries per request.`,
     };
   }
 
