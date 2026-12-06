@@ -33,6 +33,8 @@ export interface DetectedRunIntervalRep {
   readonly repIndex: number;
   readonly distance_m: number;
   readonly duration_sec: number;
+  readonly startOffsetSec: number;
+  readonly endOffsetSec: number;
   readonly paceSecPerKm: number | null;
   readonly avgHrBpm: number | null;
   readonly maxHrBpm: number | null;
@@ -298,7 +300,7 @@ function analyzeStructureAndLabel(reps: readonly DetectedRunIntervalRep[]): {
   };
 }
 
-function evaluateTargetCompliance(params: {
+export function evaluateTargetCompliance(params: {
   readonly paceSecPerKm: number | null;
   readonly avgHrBpm: number | null;
   readonly targetPaceLowSecPerKm: number | null;
@@ -456,8 +458,9 @@ function detectFromStructuredWorkout(
 
   let cumSec = 0;
   const stepsWithEnd = sw.steps.map((step) => {
+    const startOffsetSec = cumSec;
     cumSec += Math.max(0, Math.round(step.duration_sec));
-    return { step, endOffsetSec: cumSec };
+    return { step, startOffsetSec, endOffsetSec: cumSec };
   });
 
   const core = stepsWithEnd.filter(
@@ -502,6 +505,8 @@ function detectFromStructuredWorkout(
       repIndex: reps.length + 1,
       distance_m: Math.round(s.distance_m),
       duration_sec: Math.round(s.duration_sec),
+      startOffsetSec: curr.startOffsetSec,
+      endOffsetSec: curr.endOffsetSec,
       paceSecPerKm,
       avgHrBpm,
       maxHrBpm: s.max_hr_bpm ?? null,
@@ -539,6 +544,7 @@ interface MergedLapEntry {
   readonly max_hr_bpm: number | null;
   readonly intensity_type: LapIntensity;
   readonly wkt_step_index: number | null;
+  readonly startOffsetSec: number;
   readonly endOffsetSec: number;
 }
 
@@ -551,6 +557,7 @@ function mergeConsecutiveLapsByStep(laps: readonly ParsedLapDto[]): MergedLapEnt
     max_hr_bpm: number | null;
     intensity_type: LapIntensity;
     wkt_step_index: number | null;
+    startOffsetSec: number;
     endOffsetSec: number;
     explicitSpeed: number | null;
     lapCount: number;
@@ -558,6 +565,7 @@ function mergeConsecutiveLapsByStep(laps: readonly ParsedLapDto[]): MergedLapEnt
 
   let cumSec = 0;
   for (const lap of laps) {
+    const startSec = cumSec;
     const dur = Math.max(0, Math.round(lap.duration_sec));
     cumSec += dur;
     const stepIdx = lap.wkt_step_index ?? null;
@@ -587,6 +595,7 @@ function mergeConsecutiveLapsByStep(laps: readonly ParsedLapDto[]): MergedLapEnt
         max_hr_bpm: lap.max_hr_bpm,
         intensity_type: lap.intensity_type,
         wkt_step_index: stepIdx,
+        startOffsetSec: startSec,
         endOffsetSec: cumSec,
         explicitSpeed: lap.avg_speed_mps,
         lapCount: 1,
@@ -607,6 +616,7 @@ function mergeConsecutiveLapsByStep(laps: readonly ParsedLapDto[]): MergedLapEnt
     max_hr_bpm: m.max_hr_bpm,
     intensity_type: m.intensity_type,
     wkt_step_index: m.wkt_step_index,
+    startOffsetSec: m.startOffsetSec,
     endOffsetSec: m.endOffsetSec,
   }));
 }
@@ -699,6 +709,8 @@ function detectFromStructuredLaps(
         repIndex: reps.length + 1,
         distance_m: Math.round(curr.distance_m),
         duration_sec: Math.round(curr.duration_sec),
+        startOffsetSec: curr.startOffsetSec,
+        endOffsetSec: curr.endOffsetSec,
         paceSecPerKm,
         avgHrBpm: curr.avg_hr_bpm,
         maxHrBpm: curr.max_hr_bpm,
@@ -865,6 +877,8 @@ function detectFromStreamVelocity(
       repIndex: idx + 1,
       distance_m: Math.round(dist),
       duration_sec: durSec,
+      startOffsetSec: seg.startSec,
+      endOffsetSec: seg.endSec,
       paceSecPerKm: avgSpeed > 0.5 ? Math.round(1000 / avgSpeed) : null,
       avgHrBpm: hrCnt > 0 ? Math.round(hrSum / hrCnt) : null,
       maxHrBpm: maxHr,

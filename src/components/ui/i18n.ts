@@ -794,12 +794,12 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "In summer heat, compare Heat-Adj EF rather than raw EF so elevated heart rate from thermoregulation isn't misread as lost fitness.",
       },
       interval_detection: {
-        title: "Structured Garmin/Kiprun Workout & Interval Analysis",
-        what: "Recovers structured Garmin/Kiprun workout steps, Auto-Lap-merged repeats, and 1Hz velocity surges, including prescribed pace/HR targets across uniform, pyramid, and mixed-block sessions.",
+        title: "Unified Splits, Structured Workouts & Target Speeds",
+        what: "Combines Garmin/Kiprun structured intervals (showing both min/km pace and km/h target speed), 1Hz-derived 1 km splits with GAP, and raw Garmin laps in one switchable view.",
         howToRead:
-          "Target Hit % evaluates how many repeats stayed inside your Kiprun/Garmin pace or HR zone. On uniform sets, Pace Fade % compares the second half vs. first half (<= 0% = even/negative split); mixed blocks suppress Fade %.",
+          "Switch freely between Workout/Intervals, 1 km Splits, and Garmin Laps. Click any row to highlight that exact time window on the intra-run telemetry chart.",
         action:
-          "Respect Kiprun recovery targets and avoid exceeding fast target bounds on early blocks so quality holds through the closing set.",
+          "Use Work Only vs. Full Session in structured workouts to check Kiprun target compliance and recovery HRR 60s without duplicate tables.",
       },
       running_pr_board: {
         title: "Running Personal Records & Progression",
@@ -1452,12 +1452,12 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "In estate confronta l'EF normalizzato al caldo invece dell'EF grezzo, così il sovraccarico cardiaco termico non sembra un calo di forma.",
       },
       interval_detection: {
-        title: "Workout Strutturati Garmin/Kiprun & Analisi Ripetute",
-        what: "Recupera gli step strutturati da file .fit e Garmin Connect (inclusi workout Kiprun misti o piramidali con fusione degli Auto-Lap), confrontando ogni frazione con il target prescritto e calcolando l'HRR 60s.",
+        title: "Split Unificati, Workout Strutturati & Target Velocità",
+        what: "Integra in un'unica scheda con switcher i workout/intervalli Garmin e Kiprun (con target sia in min/km che in km/h), gli split esatti da 1 km ricalcolati con GAP e i lap grezzi Garmin.",
         howToRead:
-          "Aderenza Target % mostra quante ripetute rientrano nella zona di passo o FC prevista. Sui blocchi uniformi, Fade % confronta la seconda metà con la prima (<= 0% = tenuta ottima); sui misti il Fade non viene forzato.",
+          "Passa liberamente tra Workout/Intervalli, Split 1 km e Lap Garmin. Cliccando una riga evidenzi la frazione esatta sul grafico telemetrico sopra.",
         action:
-          "Rispetta i recuperi Kiprun e non forzare oltre il limite veloce nei primi blocchi per mantenere qualità fino all'ultima frazione.",
+          "Usa 'Solo lavoro' / 'Tutta la sessione' per verificare aderenza ai target e HRR 60s su ogni ripetuta senza tabelle duplicate.",
       },
       running_pr_board: {
         title: "Personal Record Corsa & Progressione",

@@ -1,15 +1,24 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { formatDuration, formatPaceSecPerKm } from "@/components/ui/formatters";
 import type { Locale, UiDictionary } from "@/components/ui/i18n";
 import { MetricTooltip } from "@/components/ui/metric-tooltip";
 import type { ParsedWorkoutStreamsDto } from "@/domain/ingestion/workout-dto";
 
+export interface TimelineHighlightWindow {
+  readonly startSec: number;
+  readonly endSec: number;
+  readonly label: string;
+}
+
 interface WorkoutTimelineChartProps {
   readonly streams: ParsedWorkoutStreamsDto;
   readonly locale: Locale;
   readonly dict: UiDictionary;
+  readonly highlightedWindow?: TimelineHighlightWindow | null | undefined;
+  readonly onClearHighlight?: (() => void) | undefined;
 }
 
 type ChannelKey = "pace" | "hr" | "altitude" | "cadence" | "power";
@@ -79,6 +88,8 @@ export function WorkoutTimelineChart({
   streams,
   locale,
   dict,
+  highlightedWindow = null,
+  onClearHighlight,
 }: WorkoutTimelineChartProps) {
   const isIt = locale === "it";
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -331,6 +342,25 @@ export function WorkoutTimelineChart({
             ({streams.sample_count.toLocaleString()} {isIt ? "campioni" : "samples"})
           </span>
         </div>
+
+        {highlightedWindow && (
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
+            <span>
+              {highlightedWindow.label} ({formatDuration(highlightedWindow.startSec)}–
+              {formatDuration(highlightedWindow.endSec)})
+            </span>
+            {onClearHighlight && (
+              <button
+                type="button"
+                onClick={onClearHighlight}
+                aria-label={isIt ? "Rimuovi evidenziazione" : "Clear highlight"}
+                className="inline-flex h-4 w-4 items-center justify-center rounded-full hover:bg-indigo-500/20"
+              >
+                <X className="h-3 w-3" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Checkbox Toggle Strip */}
@@ -494,6 +524,27 @@ export function WorkoutTimelineChart({
                 </text>
               </g>
             )}
+
+            {/* Highlighted split / interval band */}
+            {highlightedWindow && (() => {
+              const x1 = toX(highlightedWindow.startSec);
+              const x2 = toX(highlightedWindow.endSec);
+              const rectX = Math.min(x1, x2);
+              const rectW = Math.max(4, Math.abs(x2 - x1));
+              return (
+                <rect
+                  x={rectX}
+                  y={PAD_TOP}
+                  width={rectW}
+                  height={PLOT_HEIGHT}
+                  fill="#6366f1"
+                  fillOpacity={0.18}
+                  stroke="#6366f1"
+                  strokeOpacity={0.45}
+                  strokeDasharray="3 2"
+                />
+              );
+            })()}
 
             {/* Altitude profile area + stroke */}
             {showAlt && altAreaPath && (

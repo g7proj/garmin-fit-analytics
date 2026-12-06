@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Award,
   Check,
   Pencil,
   X,
@@ -9,9 +8,12 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { RecordSelectorRail } from "@/components/dashboard/record-selector-rail";
 import { RouteMap } from "@/components/dashboard/route-map";
-import { RunIntervalsCard } from "@/components/dashboard/run-intervals-card";
+import { RunSplitsIntervalsCard } from "@/components/dashboard/run-splits-intervals-card";
 import { RunningPrBoard } from "@/components/dashboard/running-pr-board";
-import { WorkoutTimelineChart } from "@/components/dashboard/workout-timeline-chart";
+import {
+  type TimelineHighlightWindow,
+  WorkoutTimelineChart,
+} from "@/components/dashboard/workout-timeline-chart";
 import {
   formatDuration,
   formatPaceFromMps,
@@ -148,6 +150,10 @@ export function RunningTabView({
     Record<string, ParsedWorkoutStreamsDto | null>
   >({});
   const [loadingStreamId, setLoadingStreamId] = useState<string | null>(null);
+  const [highlightState, setHighlightState] = useState<{
+    readonly workoutHash: string;
+    readonly window: TimelineHighlightWindow;
+  } | null>(null);
 
   const tooltipLabels = {
     what: dict.labels.tooltipWhat,
@@ -377,14 +383,10 @@ export function RunningTabView({
 
   const isEditingCurrent =
     selectedWorkout !== null && editingHash === selectedWorkout.source_file_hash;
-
-  // Compute min/max pace across splits for proportional bar rendering.
-  const validPaces = (detail?.splits ?? [])
-    .map((s) => s.paceSecPerKm)
-    .filter((p): p is number => p !== null && p > 0);
-  const fastestSplitPace = validPaces.length > 0 ? Math.min(...validPaces) : 240;
-  const slowestSplitPace = validPaces.length > 0 ? Math.max(...validPaces) : 420;
-  const paceSpan = Math.max(15, slowestSplitPace - fastestSplitPace);
+  const activeHighlight =
+    selectedWorkout && highlightState?.workoutHash === selectedWorkout.source_file_hash
+      ? highlightState.window
+      : null;
 
   return (
     <section className="space-y-4">
@@ -834,18 +836,30 @@ export function RunningTabView({
                   streams={activeWorkoutStreams}
                   locale={locale}
                   dict={dict}
+                  highlightedWindow={activeHighlight}
+                  onClearHighlight={() => setHighlightState(null)}
                 />
               )
             )}
 
-            {/* 3c. Automatic Interval / Repeat Analysis */}
-            {intervalAnalysis && (
-              <RunIntervalsCard
-                analysis={intervalAnalysis}
-                locale={locale}
-                dict={dict}
-              />
-            )}
+            {/* 3c. Unified Splits, Intervals & Prescribed Target Speeds */}
+            <RunSplitsIntervalsCard
+              key={selectedWorkout.source_file_hash}
+              workout={selectedWorkout}
+              detail={detail}
+              intervalAnalysis={intervalAnalysis}
+              streams={activeWorkoutStreams ?? null}
+              highlightedWindow={activeHighlight}
+              onSelectWindow={(win) =>
+                setHighlightState(
+                  win
+                    ? { workoutHash: selectedWorkout.source_file_hash, window: win }
+                    : null,
+                )
+              }
+              locale={locale}
+              dict={dict}
+            />
 
             {/* 4. Proportional HR Zone Breakdown */}
             <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
@@ -885,116 +899,6 @@ export function RunningTabView({
                 ))}
               </div>
             </article>
-
-            {/* 5. Visual Splits & Pacing Strategy */}
-            {detail.splits.length > 0 && (
-              <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                      {locale === "it" ? "Split & Analisi Passo" : "Splits & Pacing Analysis"}
-                    </h3>
-                    <MetricTooltip copy={dict.tooltips.pacing_strategy} labels={tooltipLabels} />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-                    {detail.splitStrategy && detail.splitDiffSecPerKm !== null && (
-                      <span
-                        className={`rounded-md px-2 py-0.5 font-semibold ${
-                          detail.splitStrategy === "negative_split"
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                            : detail.splitStrategy === "even_split"
-                              ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
-                              : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                        }`}
-                      >
-                        {detail.splitStrategy === "negative_split"
-                          ? "Negative Split"
-                          : detail.splitStrategy === "even_split"
-                            ? "Even Split"
-                            : "Positive Split"}{" "}
-                        ({detail.splitDiffSecPerKm >= 0 ? "+" : ""}
-                        {detail.splitDiffSecPerKm} s/km)
-                      </span>
-                    )}
-                    {detail.paceConsistencyPct !== null && (
-                      <span className="rounded-md bg-[var(--bg-surface-muted)] px-2 py-0.5 text-[var(--text-secondary)]">
-                        {locale === "it" ? "Regolarità" : "Consistency"}:{" "}
-                        <strong className="text-[var(--text-primary)]">
-                          {detail.paceConsistencyPct}%
-                        </strong>
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="mt-3 overflow-x-auto">
-                  <table className="w-full text-left text-xs tabular-nums">
-                    <thead className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
-                      <tr>
-                        <th className="py-2 pr-2">#</th>
-                        <th className="py-2 pr-2">{locale === "it" ? "Dist" : "Dist"}</th>
-                        <th className="py-2 pr-3">{locale === "it" ? "Passo" : "Pace"}</th>
-                        <th className="w-36 py-2 pr-3">{locale === "it" ? "Velocità rel." : "Pace Bar"}</th>
-                        <th className="py-2 pr-2">Avg / Max HR</th>
-                        <th className="py-2 pr-2">Cad</th>
-                        <th className="py-2 text-right">+Elev</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--border-subtle)] text-[var(--text-secondary)]">
-                      {detail.splits.map((sp) => {
-                        const speedRatio =
-                          sp.paceSecPerKm !== null
-                            ? Math.max(
-                                18,
-                                Math.round(
-                                  (1 - (sp.paceSecPerKm - fastestSplitPace) / paceSpan) * 100,
-                                ),
-                              )
-                            : 0;
-                        return (
-                          <tr key={sp.lapIndex}>
-                            <td className="py-2 pr-2 font-medium text-[var(--text-primary)]">
-                              <span className="inline-flex items-center gap-1">
-                                <span>{sp.lapIndex + 1}</span>
-                                {sp.isBestLap && (
-                                  <Award
-                                    className="h-3.5 w-3.5 text-amber-500"
-                                    aria-label="Fastest lap"
-                                  />
-                                )}
-                              </span>
-                            </td>
-                            <td className="py-2 pr-2">{sp.distanceKm.toFixed(2)} km</td>
-                            <td className="py-2 pr-3 font-semibold text-[var(--text-primary)]">
-                              {formatPaceSec(sp.paceSecPerKm)}
-                            </td>
-                            <td className="py-2 pr-3">
-                              <div className="h-2.5 w-full overflow-hidden rounded-sm bg-[var(--bg-surface-muted)]">
-                                <div
-                                  className={
-                                    sp.isBestLap ? "h-full bg-amber-500" : "h-full bg-indigo-500/85"
-                                  }
-                                  style={{ width: `${speedRatio}%` }}
-                                />
-                              </div>
-                            </td>
-                            <td className="py-2 pr-2">
-                              {sp.avgHr_bpm ?? "—"}
-                              {sp.maxHr_bpm ? ` / ${sp.maxHr_bpm}` : ""}
-                            </td>
-                            <td className="py-2 pr-2">{sp.cadenceSpm ?? "—"}</td>
-                            <td className="py-2 text-right">
-                              {sp.elevationGain_m !== null ? `+${Math.round(sp.elevationGain_m)}m` : "—"}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </article>
-            )}
 
             <RunningPrBoard
               board={runningPrBoard}
