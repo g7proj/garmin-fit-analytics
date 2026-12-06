@@ -63,7 +63,15 @@ export type TooltipKey =
   | "workout_hr_curve"
   | "workout_altitude_curve"
   | "workout_cadence_curve"
-  | "workout_power_curve";
+  | "workout_power_curve"
+  | "bc_weight_ewma"
+  | "bc_weekly_rate"
+  | "bc_lean_mass"
+  | "bc_fat_mass"
+  | "bc_bone_mass"
+  | "bc_tdee_balance"
+  | "bc_recomposition"
+  | "bc_body_fat_pct";
 
 export interface UiDictionary {
   readonly headerSubtitle: string;
@@ -690,6 +698,70 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         action:
           "Use power to pace uphill surges evenly without redlining heart rate too early.",
       },
+      bc_weight_ewma: {
+        title: "EWMA Weight (7d vs. 14d)",
+        what: "Exponentially weighted moving average of morning scale readings (7-day fast trend vs. 14-day baseline), smoothing daily hydration, sodium, and glycogen noise.",
+        howToRead:
+          "Dots show raw daily weigh-ins; the solid indigo curve is the 7d EWMA and the dashed line is the 14d EWMA. 7d below 14d indicates a true downward trend.",
+        action:
+          "Weigh in under consistent morning conditions (fasted, after using the bathroom) and judge progress from the 7d EWMA rather than single-day spikes.",
+      },
+      bc_weekly_rate: {
+        title: "Weekly Weight Change Rate",
+        what: "Rate of body mass change per week (kg/wk and %/wk) derived from the 7d EWMA trajectory over a 5–21 day span (requires >= 5 days of weigh-ins).",
+        howToRead:
+          "Bands: −0.5 to −0.7%/wk (Sustainable fat loss) · −0.25 to +0.25%/wk (Maintenance / Recomposition) · +0.25 to +0.5%/wk (Controlled lean gain) · < −1.0%/wk (Aggressive deficit).",
+        action:
+          "If weekly loss exceeds −1.0%/wk while overnight HRV drops, add recovery fuel—especially carbs around key running and lifting sessions.",
+      },
+      bc_lean_mass: {
+        title: "Lean Body Mass (7d BIA Smoothed)",
+        what: "7-day rolling mean of non-adipose body mass (skeletal muscle, organs, water, and bone) plus its delta across the selected 30d/90d window.",
+        howToRead:
+          "Daily BIA readings fluctuate with muscle glycogen and hydration; follow the 7d smoothed curve rather than individual days.",
+        action:
+          "Prioritize ~1.6–2.2 g/kg daily protein and progressive strength training so lean mass holds steady or climbs during fat loss.",
+      },
+      bc_fat_mass: {
+        title: "Fat Mass (7d BIA Smoothed)",
+        what: "7-day rolling average of absolute adipose mass in kg (body weight × body fat %) and its net change over the selected 30d/90d window.",
+        howToRead:
+          "Tracking fat mass in kg alongside % isolates real fat loss from total weight swings caused by muscle gain or glycogen retention.",
+        action:
+          "Compare fat delta against lean delta over 4+ weeks to confirm your training block is losing fat rather than muscle tissue.",
+      },
+      bc_bone_mass: {
+        title: "Bone Mass & Latest Body Fat %",
+        what: "Estimated skeletal mineral mass in kg from your smart scale's BIA measurement, paired with your latest recorded body fat percentage.",
+        howToRead:
+          "Typically ~2.5–4.0 kg (roughly 3–5% of body mass) in adults. Bone density changes very slowly over months or years; BIA shows small day-to-day hydration drift.",
+        action:
+          "Support long-term bone mineral density through consistent weight-bearing running, heavy resistance training, adequate calcium/vitamin D, and avoiding chronic under-fueling.",
+      },
+      bc_tdee_balance: {
+        title: "Estimated TDEE & Implied Daily Balance",
+        what: "Total Daily Energy Expenditure estimated as Basal Metabolic Rate (BMR) + 7-day average active Garmin kcal, paired with implied caloric balance (~7,700 kcal/kg × weekly EWMA rate / 7).",
+        howToRead:
+          "Implied balance reflects your actual real-world weight slope: −300 to −550 kcal/d (Moderate cut) · −150 to +150 kcal/d (Maintenance) · < −750 kcal/d (Aggressive deficit).",
+        action:
+          "Use Est. TDEE as an anchor, then calibrate daily calories every 2 weeks based on your EWMA weekly rate and overnight HRV.",
+      },
+      bc_recomposition: {
+        title: "Recomposition Chart (7d Lean vs. Fat Mass)",
+        what: "Plots 7-day smoothed Lean Mass (emerald) and Fat Mass (amber) on independent vertical scales to highlight directional body composition shifts.",
+        howToRead:
+          "Ideal recomposition: green line steady/rising while amber line trends down. Both dropping steeply signals an overly aggressive caloric deficit.",
+        action:
+          "If lean mass trends downward for > 2–3 weeks, slow the caloric deficit and maintain heavy lifting intensity.",
+      },
+      bc_body_fat_pct: {
+        title: "Body Fat Percentage Trend",
+        what: "Daily body fat % readings (amber line) compared against the window mean (dashed line).",
+        howToRead:
+          "Consumer BIA scales are reliable for multi-week directional trends even if absolute % has a fixed offset vs. DEXA. Evaluate shifts over 14–30+ days.",
+        action:
+          "Step on the scale at the same time each morning before food or water so BIA impedance stays comparable.",
+      },
     },
   },
   it: {
@@ -1227,6 +1299,70 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "A differenza del passo, la potenza reagisce istantaneamente in salita e controvento.",
         action:
           "Utile per gestire gli strappi in salita senza andare fuori soglia troppo presto.",
+      },
+      bc_weight_ewma: {
+        title: "Peso EWMA (7g vs. 14g)",
+        what: "Media mobile ponderata esponenziale delle pesate mattutine (trend veloce a 7 giorni vs. baseline a 14 giorni), che filtra le oscillazioni giornaliere di liquidi, sodio e glicogeno.",
+        howToRead:
+          "I pallini mostrano il peso grezzo del giorno; la curva indaco continua è l'EWMA 7g e quella tratteggiata l'EWMA 14g. Se la 7g sta sotto la 14g il calo è reale.",
+        action:
+          "Pesati sempre nelle stesse condizioni al risveglio (a digiuno, dopo la pipì) e valuta il progresso dall'EWMA 7g anziché dal singolo giorno.",
+      },
+      bc_weekly_rate: {
+        title: "Ritmo di Variazione Settimanale",
+        what: "Velocità di variazione del peso a settimana (kg/sett e %/sett) ricavata dalla pendenza dell'EWMA 7g su 5–21 giorni (richiede >= 5 giorni di pesate).",
+        howToRead:
+          "Fasce: −0.5 / −0.7%/sett (Dimagrimento sostenibile) · −0.25 / +0.25%/sett (Mantenimento / Ricomposizione) · +0.25 / +0.5%/sett (Massa pulita) · < −1.0%/sett (Deficit aggressivo).",
+        action:
+          "Se il calo supera −1.0%/sett mentre l'HRV notturna scende, aumenta l'apporto energetico attorno alle sedute più intense.",
+      },
+      bc_lean_mass: {
+        title: "Massa Magra (Media 7g BIA)",
+        what: "Media mobile a 7 giorni della massa priva di grasso (muscoli, organi, acqua e ossa) insieme alla variazione netta nella finestra selezionata (30g o 90g).",
+        howToRead:
+          "I valori BIA giornalieri risentono di idratazione e glicogeno muscolare: osserva la media 7g e il delta su più settimane.",
+        action:
+          "Mantieni ~1.6–2.2 g/kg di proteine al giorno e allenamento di forza costante per preservare o aumentare la massa magra durante il taglio calorico.",
+      },
+      bc_fat_mass: {
+        title: "Massa Grassa (Media 7g BIA)",
+        what: "Media mobile a 7 giorni del tessuto adiposo assoluto in kg (peso × % massa grassa) con variazione netta su 30g o 90g.",
+        howToRead:
+          "Monitorare i kg assoluti oltre alla % distingue la perdita reale di grasso dalle variazioni di peso dovute a muscolo o ritenzione idrica.",
+        action:
+          "Confronta il delta della massa grassa con quello della massa magra su >= 4 settimane per verificare la qualità della ricomposizione.",
+      },
+      bc_bone_mass: {
+        title: "Massa Ossea & % Grasso Attuale",
+        what: "Stima della componente minerale scheletrica in kg rilevata dalla bilancia BIA, abbinata all'ultima % di massa grassa registrata.",
+        howToRead:
+          "Negli adulti oscilla tipicamente tra ~2.5 e 4.0 kg (~3–5% del peso). La densità ossea cambia molto lentamente su mesi o anni; piccole oscillazioni BIA dipendono dall'idratazione.",
+        action:
+          "Proteggi la salute ossea con corsa graduale, esercizi di forza con sovraccarico, adeguato apporto di calcio/vitamina D ed evitando deficit energetici cronici.",
+      },
+      bc_tdee_balance: {
+        title: "TDEE Stimato & Bilancio Calorico Reale",
+        what: "Spesa energetica giornaliera stimata da BMR + kcal attive medie Garmin su 7g, affiancata al bilancio calorico implicito ricavato dal trend peso (~7.700 kcal/kg × ritmo settimanale / 7).",
+        howToRead:
+          "Il bilancio implicito riflette il tuo bilancio energetico reale: −300 / −550 kcal/g (Deficit moderato) · −150 / +150 kcal/g (Mantenimento) · < −750 kcal/g (Deficit aggressivo).",
+        action:
+          "Usa il TDEE stimato come base iniziale e aggiusta l'apporto calorico ogni 2 settimane osservando ritmo EWMA e HRV.",
+      },
+      bc_recomposition: {
+        title: "Grafico Ricomposizione (Magra vs. Grassa 7g)",
+        what: "Sovrappone Massa Magra (verde) e Massa Grassa (ambra) mediate a 7 giorni su scale indipendenti per evidenziare la direzione della ricomposizione corporea.",
+        howToRead:
+          "Ricomposizione ideale: linea verde stabile o in salita mentre la linea ambra scende. Entrambe in calo rapido segnalano un deficit troppo spinto.",
+        action:
+          "Se la massa magra scende per oltre 2–3 settimane, riduci il deficit calorico e mantieni gli stimoli di forza.",
+      },
+      bc_body_fat_pct: {
+        title: "Andamento % Massa Grassa",
+        what: "Serie giornaliera della percentuale di massa grassa (linea ambra) confrontata con la media della finestra (linea tratteggiata).",
+        howToRead:
+          "Le bilance BIA domestiche sono affidabili soprattutto sul trend su 14–30+ giorni, più che sul valore assoluto puntuale.",
+        action:
+          "Ripeti la pesata sempre alla stessa ora del mattino prima di bere o mangiare per mantenere confrontabile la stima impedenziometrica.",
       },
     },
   },

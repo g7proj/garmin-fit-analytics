@@ -2,7 +2,7 @@
 
 import { AlertTriangle, Flame, Scale } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import type { Locale, UiDictionary } from "@/components/ui/i18n";
+import type { Locale, MetricTooltipCopy, UiDictionary } from "@/components/ui/i18n";
 import { MetricTooltip } from "@/components/ui/metric-tooltip";
 import {
   buildBodyCompositionAnalytics,
@@ -52,12 +52,22 @@ function findNearestIndex(coords: readonly { x: number }[], viewX: number): numb
   return bestIdx;
 }
 
+interface TooltipLabels {
+  readonly what: string;
+  readonly how: string;
+  readonly action: string;
+}
+
 function WeightEwmaChart({
   points,
   locale,
+  tooltip,
+  tooltipLabels,
 }: {
   readonly points: readonly BodyCompositionSeriesPoint[];
   readonly locale: Locale;
+  readonly tooltip: MetricTooltipCopy;
+  readonly tooltipLabels: TooltipLabels;
 }) {
   const isIt = locale === "it";
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -71,8 +81,9 @@ function WeightEwmaChart({
   if (valid.length === 0) {
     return (
       <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-        <div className="text-xs font-medium text-[var(--text-secondary)]">
-          {isIt ? "Peso & EWMA (7g / 14g)" : "Weight & EWMA (7d / 14d)"}
+        <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
+          <span>{isIt ? "Peso & EWMA (7g / 14g)" : "Weight & EWMA (7d / 14d)"}</span>
+          <MetricTooltip copy={tooltip} labels={tooltipLabels} align="left" />
         </div>
         <p className="mt-4 text-xs text-[var(--text-muted)]">
           {isIt ? "Nessun dato peso nella finestra." : "No weight samples in window."}
@@ -125,9 +136,10 @@ function WeightEwmaChart({
   return (
     <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-[var(--text-secondary)]">
-          {isIt ? "Peso & EWMA (7g / 14g)" : "Weight & EWMA (7d / 14d)"}
-        </span>
+        <div className="flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)]">
+          <span>{isIt ? "Peso & EWMA (7g / 14g)" : "Weight & EWMA (7d / 14d)"}</span>
+          <MetricTooltip copy={tooltip} labels={tooltipLabels} align="left" />
+        </div>
         {active && (
           <span className="text-xs font-semibold tabular-nums text-[var(--text-primary)]">
             <span className="mr-1.5 text-[11px] font-normal text-[var(--text-muted)]">
@@ -202,9 +214,13 @@ function WeightEwmaChart({
 function RecompositionChart({
   points,
   locale,
+  tooltip,
+  tooltipLabels,
 }: {
   readonly points: readonly BodyCompositionSeriesPoint[];
   readonly locale: Locale;
+  readonly tooltip: MetricTooltipCopy;
+  readonly tooltipLabels: TooltipLabels;
 }) {
   const isIt = locale === "it";
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -217,8 +233,9 @@ function RecompositionChart({
   if (valid.length === 0) {
     return (
       <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-        <div className="text-xs font-medium text-[var(--text-secondary)]">
-          {isIt ? "Ricomposizione (Magra vs Grassa)" : "Recomposition (Lean vs Fat)"}
+        <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
+          <span>{isIt ? "Ricomposizione (Magra vs Grassa)" : "Recomposition (Lean vs Fat)"}</span>
+          <MetricTooltip copy={tooltip} labels={tooltipLabels} align="left" />
         </div>
         <p className="mt-4 text-xs text-[var(--text-muted)]">
           {isIt
@@ -272,9 +289,10 @@ function RecompositionChart({
   return (
     <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-medium text-[var(--text-secondary)]">
-          {isIt ? "Ricomposizione (7g BIA)" : "Recomposition (7d BIA)"}
-        </span>
+        <div className="flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)]">
+          <span>{isIt ? "Ricomposizione (7g BIA)" : "Recomposition (7d BIA)"}</span>
+          <MetricTooltip copy={tooltip} labels={tooltipLabels} align="left" />
+        </div>
         {active && (
           <span className="text-xs font-semibold tabular-nums text-[var(--text-primary)]">
             {active.point.lean_mass_7d_kg !== null
@@ -357,9 +375,13 @@ function RecompositionChart({
 function BodyFatPctChart({
   points,
   locale,
+  tooltip,
+  tooltipLabels,
 }: {
   readonly points: readonly BodyCompositionSeriesPoint[];
   readonly locale: Locale;
+  readonly tooltip: MetricTooltipCopy;
+  readonly tooltipLabels: TooltipLabels;
 }) {
   const isIt = locale === "it";
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -373,8 +395,9 @@ function BodyFatPctChart({
   if (valid.length === 0) {
     return (
       <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-        <div className="text-xs font-medium text-[var(--text-secondary)]">
-          {isIt ? "% Massa Grassa" : "Body Fat %"}
+        <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
+          <span>{isIt ? "% Massa Grassa" : "Body Fat %"}</span>
+          <MetricTooltip copy={tooltip} labels={tooltipLabels} align="right" />
         </div>
         <p className="mt-4 text-xs text-[var(--text-muted)]">
           {isIt ? "Nessun dato % grasso nella finestra." : "No body fat % samples in window."}
@@ -417,9 +440,10 @@ function BodyFatPctChart({
   return (
     <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-[var(--text-secondary)]">
-          {isIt ? "% Massa Grassa" : "Body Fat %"}
-        </span>
+        <div className="flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)]">
+          <span>{isIt ? "% Massa Grassa" : "Body Fat %"}</span>
+          <MetricTooltip copy={tooltip} labels={tooltipLabels} align="right" />
+        </div>
         {active && (
           <span className="text-xs font-semibold tabular-nums text-[var(--text-primary)]">
             <span className="mr-1.5 text-[11px] font-normal text-[var(--text-muted)]">
@@ -560,8 +584,9 @@ export function BodyCompositionPanel({
       {/* 6-Tile Body Composition KPI Strip */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
         <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-          <div className="text-[11px] font-medium text-[var(--text-muted)]">
-            {isIt ? "Peso EWMA 7g" : "7d EWMA Weight"}
+          <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-[var(--text-muted)]">
+            <span>{isIt ? "Peso EWMA 7g" : "7d EWMA Weight"}</span>
+            <MetricTooltip copy={dict.tooltips.bc_weight_ewma} labels={tooltipLabels} align="left" />
           </div>
           <div className="mt-1 text-lg font-bold tabular-nums text-[var(--text-primary)]">
             {report.latestEwma7dKg !== null ? `${report.latestEwma7dKg} kg` : "—"}
@@ -574,8 +599,9 @@ export function BodyCompositionPanel({
         </article>
 
         <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-          <div className="text-[11px] font-medium text-[var(--text-muted)]">
-            {isIt ? "Ritmo / sett." : "Weekly Rate"}
+          <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-[var(--text-muted)]">
+            <span>{isIt ? "Ritmo / sett." : "Weekly Rate"}</span>
+            <MetricTooltip copy={dict.tooltips.bc_weekly_rate} labels={tooltipLabels} align="left" />
           </div>
           <div className="mt-1 text-lg font-bold tabular-nums text-[var(--text-primary)]">
             {report.energyBalance.weeklyMassRateKg !== null
@@ -592,8 +618,9 @@ export function BodyCompositionPanel({
         </article>
 
         <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-          <div className="text-[11px] font-medium text-[var(--text-muted)]">
-            {isIt ? "Massa Magra (7g)" : "Lean Mass (7d)"}
+          <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-[var(--text-muted)]">
+            <span>{isIt ? "Massa Magra (7g)" : "Lean Mass (7d)"}</span>
+            <MetricTooltip copy={dict.tooltips.bc_lean_mass} labels={tooltipLabels} align="right" />
           </div>
           <div className="mt-1 text-lg font-bold tabular-nums text-[var(--text-primary)]">
             {report.latestLean7dKg !== null ? `${report.latestLean7dKg} kg` : "—"}
@@ -606,8 +633,9 @@ export function BodyCompositionPanel({
         </article>
 
         <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-          <div className="text-[11px] font-medium text-[var(--text-muted)]">
-            {isIt ? "Massa Grassa (7g)" : "Fat Mass (7d)"}
+          <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-[var(--text-muted)]">
+            <span>{isIt ? "Massa Grassa (7g)" : "Fat Mass (7d)"}</span>
+            <MetricTooltip copy={dict.tooltips.bc_fat_mass} labels={tooltipLabels} align="left" />
           </div>
           <div className="mt-1 text-lg font-bold tabular-nums text-[var(--text-primary)]">
             {report.latestFatMass7dKg !== null ? `${report.latestFatMass7dKg} kg` : "—"}
@@ -620,8 +648,9 @@ export function BodyCompositionPanel({
         </article>
 
         <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-          <div className="text-[11px] font-medium text-[var(--text-muted)]">
-            {isIt ? "Massa Ossea" : "Bone Mass"}
+          <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-[var(--text-muted)]">
+            <span>{isIt ? "Massa Ossea" : "Bone Mass"}</span>
+            <MetricTooltip copy={dict.tooltips.bc_bone_mass} labels={tooltipLabels} align="right" />
           </div>
           <div className="mt-1 text-lg font-bold tabular-nums text-[var(--text-primary)]">
             {report.latestBoneMassKg !== null ? `${report.latestBoneMassKg} kg` : "—"}
@@ -634,9 +663,12 @@ export function BodyCompositionPanel({
         </article>
 
         <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-          <div className="flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)]">
-            <Flame className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-            <span>{isIt ? "TDEE Stimato" : "Est. TDEE"}</span>
+          <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-[var(--text-muted)]">
+            <span className="flex items-center gap-1">
+              <Flame className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+              <span>{isIt ? "TDEE Stimato" : "Est. TDEE"}</span>
+            </span>
+            <MetricTooltip copy={dict.tooltips.bc_tdee_balance} labels={tooltipLabels} align="right" />
           </div>
           <div className="mt-1 text-lg font-bold tabular-nums text-[var(--text-primary)]">
             {report.energyBalance.estimatedTdeeKcal !== null
@@ -657,9 +689,24 @@ export function BodyCompositionPanel({
 
       {/* 3 Single-Row Charts on Desktop */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-        <WeightEwmaChart points={report.points} locale={locale} />
-        <RecompositionChart points={report.points} locale={locale} />
-        <BodyFatPctChart points={report.points} locale={locale} />
+        <WeightEwmaChart
+          points={report.points}
+          locale={locale}
+          tooltip={dict.tooltips.bc_weight_ewma}
+          tooltipLabels={tooltipLabels}
+        />
+        <RecompositionChart
+          points={report.points}
+          locale={locale}
+          tooltip={dict.tooltips.bc_recomposition}
+          tooltipLabels={tooltipLabels}
+        />
+        <BodyFatPctChart
+          points={report.points}
+          locale={locale}
+          tooltip={dict.tooltips.bc_body_fat_pct}
+          tooltipLabels={tooltipLabels}
+        />
       </div>
     </div>
   );
