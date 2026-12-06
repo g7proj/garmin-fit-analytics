@@ -574,68 +574,70 @@ export function TelemetryInspector() {
       onDrop={onDropZoneDrop}
       className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-4 pb-24 pt-6 sm:px-6 lg:px-8"
     >
-      <header className="flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
-        <div className="min-w-0 w-full sm:w-auto sm:flex-1">
-          <div className="inline-flex items-center gap-2 rounded-sm border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:text-indigo-300">
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>
-              {isAuthenticatedDb
-                ? "Authenticated · PostgreSQL RLS"
-                : "Self-Hosted · Local Preview & RLS Ready"}
-            </span>
+      <header className="flex flex-col gap-3.5 border-b border-[var(--border-subtle)] pb-4">
+        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-2 whitespace-nowrap rounded-sm border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:text-indigo-300">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {isAuthenticatedDb
+                  ? "Authenticated · PostgreSQL RLS"
+                  : "Self-Hosted · Local Preview & RLS Ready"}
+              </span>
+            </div>
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+              Garmin FIT Analytics
+            </h1>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">
+              {dict.headerSubtitle}
+            </p>
           </div>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
-            Garmin FIT Analytics
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            {dict.headerSubtitle}
-          </p>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <LanguageToggle locale={locale} onChange={setLocale} />
+            <ThemeToggle
+              theme={theme}
+              onChange={setTheme}
+              labels={{
+                system: dict.labels.themeSystem,
+                dark: dict.labels.themeDark,
+                light: dict.labels.themeLight,
+              }}
+            />
+
+            {isAuthenticatedDb ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAccountModalOpen(true)}
+                  aria-label={locale === "it" ? "Account e Privacy" : "Account & Privacy"}
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                >
+                  <Shield className="h-4 w-4 shrink-0 text-indigo-500" aria-hidden="true" />
+                  <span className="hidden sm:inline">Account &amp; Privacy</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-indigo-500/40 bg-indigo-500/10 px-3.5 py-2.5 text-sm font-medium text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-200"
+                >
+                  <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{dict.signOut}</span>
+                </button>
+              </>
+            ) : (
+              <Link
+                href="/login"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm font-medium text-[var(--text-primary)] transition hover:border-[var(--border-strong)]"
+              >
+                <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{dict.signIn}</span>
+              </Link>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <LanguageToggle locale={locale} onChange={setLocale} />
-          <ThemeToggle
-            theme={theme}
-            onChange={setTheme}
-            labels={{
-              system: dict.labels.themeSystem,
-              dark: dict.labels.themeDark,
-              light: dict.labels.themeLight,
-            }}
-          />
-
-          {isAuthenticatedDb ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setAccountModalOpen(true)}
-                aria-label={locale === "it" ? "Account e Privacy" : "Account & Privacy"}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-              >
-                <Shield className="h-4 w-4 shrink-0 text-indigo-500" aria-hidden="true" />
-                <span className="hidden sm:inline">
-                  {locale === "it" ? "Account & Privacy" : "Account & Privacy"}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSignOut()}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-3.5 py-2.5 text-sm font-medium text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-200"
-              >
-                <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{dict.signOut}</span>
-              </button>
-            </>
-          ) : (
-            <Link
-              href="/login"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm font-medium text-[var(--text-primary)] transition hover:border-[var(--border-strong)]"
-            >
-              <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{dict.signIn}</span>
-            </Link>
-          )}
-
           <SyncButton
             isAuthenticatedDb={isAuthenticatedDb}
             dict={dict}
@@ -644,7 +646,7 @@ export function TelemetryInspector() {
 
           <label
             htmlFor="garmin-file-upload"
-            className={`relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] ${
+            className={`relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] ${
               isUploading ? "pointer-events-none opacity-60" : ""
             }`}
           >
@@ -670,7 +672,7 @@ export function TelemetryInspector() {
               type="button"
               onClick={() => setSyncModalOpen(true)}
               aria-label={dict.labels.syncAndExportBtn}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
             >
               <Database className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">{dict.labels.syncAndExportBtn}</span>
