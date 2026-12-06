@@ -505,6 +505,60 @@ describe("PostgreSQL Multi-Tenant Row-Level Security (RLS) Isolation Suite", () 
     expect(tenantBDelete.rows).toHaveLength(0);
   });
 
+  it("erases the authenticated caller via public.delete_own_account() RPC while preserving other tenants", async () => {
+    // Seed Tenant C profile, workout, and goal
+    await runAsAuthenticatedTenant(
+      TENANT_C_ID,
+      `INSERT INTO public.tenant_profiles (user_id, display_name) VALUES ($1, 'Tenant C') ON CONFLICT (user_id) DO NOTHING;`,
+      [TENANT_C_ID],
+    );
+    await runAsAuthenticatedTenant(
+      TENANT_C_ID,
+      `INSERT INTO public.workouts (user_id, source_file_hash, source_format, sport_category, started_at, ended_at, local_date, elapsed_duration_sec, moving_duration_sec, distance_m)
+       VALUES ($1, $2, 'fit', 'running', '2026-12-01T07:00:00Z', '2026-12-01T07:30:00Z', '2026-12-01', 1800, 1800, 5000);`,
+      [TENANT_C_ID, "c".repeat(64)],
+    );
+    await runAsAuthenticatedTenant(
+      TENANT_C_ID,
+      `INSERT INTO public.training_goals (user_id, title, distance_m, target_date)
+       VALUES ($1, 'Tenant C 5K', 5000, '2026-12-20');`,
+      [TENANT_C_ID],
+    );
+
+    // Anonymous caller without JWT must be rejected
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.exec(`SET LOCAL ROLE anon;`);
+        return tx.query(`SELECT public.delete_own_account();`);
+      }),
+    ).rejects.toThrow();
+
+    // Authenticated Tenant C (who redeemed Tenant A's invite earlier) invokes delete_own_account()
+    const rpcRes = await runAsAuthenticatedTenant<{ delete_own_account: boolean }>(
+      TENANT_C_ID,
+      `SELECT public.delete_own_account();`,
+    );
+    expect(rpcRes.rows[0]?.delete_own_account).toBe(true);
+
+    const userRowC = await db.query(`SELECT id FROM auth.users WHERE id = $1;`, [TENANT_C_ID]);
+    expect(userRowC.rows).toHaveLength(0);
+
+    for (const table of EXPECTED_PUBLIC_TABLES) {
+      const remainingC = await db.query(
+        `SELECT 1 FROM public.${table} WHERE user_id = $1;`,
+        [TENANT_C_ID],
+      );
+      expect(remainingC.rows, `${table} must purge Tenant C on delete_own_account`).toHaveLength(0);
+    }
+
+    // Tenant A's workout and invitation neutrality remain intact
+    const remainingAWorkout = await runAsAuthenticatedTenant(
+      TENANT_A_ID,
+      `SELECT id FROM public.workouts;`,
+    );
+    expect(remainingAWorkout.rows).toHaveLength(1);
+  });
+
   it("cascades account erasure atomically across all child tables while preserving other tenants", async () => {
     await db.query(`DELETE FROM auth.users WHERE id = $1;`, [TENANT_A_ID]);
 

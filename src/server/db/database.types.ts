@@ -793,6 +793,10 @@ export type Database = {
         };
         Returns: boolean;
       };
+      delete_own_account: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
       ingest_health_connect_measurements: {
         Args: {
           p_token_hash: string;

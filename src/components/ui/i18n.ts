@@ -77,7 +77,8 @@ export type TooltipKey =
   | "heat_adjusted_ef"
   | "interval_detection"
   | "running_pr_board"
-  | "lifting_pr_board";
+  | "lifting_pr_board"
+  | "account_privacy";
 
 export interface UiDictionary {
   readonly headerSubtitle: string;
@@ -816,6 +817,14 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         action:
           "Track e1RM alongside 3RM/5RM so hybrid hypertrophy and strength cycles improve without overtaxing running recovery.",
       },
+      account_privacy: {
+        title: "Account Isolation, Data Portability & Erasure",
+        what: "Every workout, sleep stage, and GPS track is isolated by PostgreSQL FORCE ROW LEVEL SECURITY, stored without external analytics trackers, and exportable as structured JSON.",
+        howToRead:
+          "Instance administrators can issue single-use SHA-256-hashed invitation tokens. Deleting your account atomically cascades across auth.users and erases all tenant records.",
+        action:
+          "Export a full JSON archive (including 1Hz/sleep streams if needed) before exercising irreversible Right to Erasure.",
+      },
     },
   },
   it: {
@@ -1465,6 +1474,14 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "Esclude le serie di riscaldamento. Seleziona un esercizio per vedere l'andamento cronologico dell'e1RM con i picchi di nuovo record evidenziati.",
         action:
           "Bilancia progressioni su 3RM/5RM ed e1RM rispetto al carico di corsa settimanale per evitare interferenze muscolari.",
+      },
+      account_privacy: {
+        title: "Isolamento Account, Portabilità & Diritto all'Oblio",
+        what: "Ogni allenamento, notte di sonno e traccia GPS è isolata da PostgreSQL FORCE ROW LEVEL SECURITY, priva di tracker esterni ed esportabile in JSON strutturato.",
+        howToRead:
+          "Gli amministratori di istanza possono generare token di invito monouso con hash SHA-256. L'eliminazione account esegue una cancellazione atomica a cascata di tutti i dati.",
+        action:
+          "Scarica sempre un export JSON completo prima di confermare l'eliminazione irreversibile dell'account.",
       },
     },
   },

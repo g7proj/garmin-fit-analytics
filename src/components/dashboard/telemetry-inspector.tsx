@@ -11,14 +11,17 @@ import {
   LogIn,
   LogOut,
   MoonStar,
+  Shield,
   ShieldCheck,
   Sparkles,
   Trash2,
   UploadCloud,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type ChangeEvent, type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import { LiftingTabView } from "@/components/dashboard/lifting-tab-view";
+import { AccountPrivacyModal } from "@/components/dashboard/account-privacy-modal";
 import {
   RunningTabView,
   type RunningWorkoutItem,
@@ -93,6 +96,7 @@ interface PreviewPayload {
 type TabKey = "today" | "workouts" | "sleep" | "wellness" | "lifting";
 
 export function TelemetryInspector() {
+  const router = useRouter();
   const [theme, setTheme] = useThemePreference();
   const [locale, setLocale] = useLocalePreference();
   const dict = UI_TRANSLATIONS[locale];
@@ -115,6 +119,7 @@ export function TelemetryInspector() {
   const [editReps, setEditReps] = useState("");
   const [editWeight, setEditWeight] = useState("");
   const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [trainingGoals, setTrainingGoals] = useState<TrainingGoalDto[]>([]);
   const [data, setData] = useState<PreviewPayload>({
     workouts: [],
@@ -600,14 +605,27 @@ export function TelemetryInspector() {
           />
 
           {isAuthenticatedDb ? (
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-3.5 py-2.5 text-sm font-medium text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-200"
-            >
-              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{dict.signOut}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setAccountModalOpen(true)}
+                aria-label={locale === "it" ? "Account e Privacy" : "Account & Privacy"}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              >
+                <Shield className="h-4 w-4 shrink-0 text-indigo-500" aria-hidden="true" />
+                <span className="hidden sm:inline">
+                  {locale === "it" ? "Account & Privacy" : "Account & Privacy"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-3.5 py-2.5 text-sm font-medium text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-200"
+              >
+                <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{dict.signOut}</span>
+              </button>
+            </>
           ) : (
             <Link
               href="/login"
@@ -963,6 +981,15 @@ export function TelemetryInspector() {
         isAuthenticatedDb={isAuthenticatedDb}
         locale={locale}
         dict={dict}
+      />
+      <AccountPrivacyModal
+        isOpen={accountModalOpen}
+        onClose={() => setAccountModalOpen(false)}
+        locale={locale}
+        dict={dict}
+        onAccountDeleted={() => {
+          router.push("/login");
+        }}
       />
     </div>
   );
