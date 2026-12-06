@@ -75,6 +75,7 @@ describe("body-composition-analytics", () => {
         body_mass_kg: Math.round(mass * 100) / 100,
         body_fat_pct: Math.round(fatPct * 10) / 10,
         lean_body_mass_kg: 66.2,
+        bone_mass_kg: 3.4,
         body_water_mass_kg: idx === 15 ? 43.2 : 44.5, // -2.9% drop on day 16
         bmr_kcal: 1820,
         active_kilocalories: 680,
@@ -91,6 +92,8 @@ describe("body-composition-analytics", () => {
     expect(report.latestEwma7dKg).not.toBeNull();
     expect(report.latestEwma14dKg).not.toBeNull();
     expect(report.latestLean7dKg).toBe(66.2);
+    expect(report.latestBoneMassKg).toBe(3.4);
+    expect(report.latestBodyFatPct).toBe(20.2);
     expect(report.leanDeltaKg).toBe(0);
     expect(report.fatDeltaKg).toBeLessThan(-0.5);
     expect(report.energyBalance.latestBmrKcal).toBe(1820);

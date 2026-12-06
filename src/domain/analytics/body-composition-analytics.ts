@@ -52,6 +52,8 @@ export interface BodyCompositionAnalyticsReport {
   readonly latestEwma14dKg: number | null;
   readonly latestLean7dKg: number | null;
   readonly latestFatMass7dKg: number | null;
+  readonly latestBoneMassKg: number | null;
+  readonly latestBodyFatPct: number | null;
   readonly leanDeltaKg: number | null;
   readonly fatDeltaKg: number | null;
   readonly hydration: HydrationStatusSummary;
@@ -310,6 +312,13 @@ export function buildBodyCompositionAnalytics(
     [...allPoints].reverse().find((p) => p.ewma_7d_kg !== null)?.ewma_7d_kg ?? null;
   const latestEwma14d =
     [...allPoints].reverse().find((p) => p.ewma_14d_kg !== null)?.ewma_14d_kg ?? null;
+  const latestBoneMassKg =
+    [...sortedAsc]
+      .reverse()
+      .find((r) => r.bone_mass_kg !== null && r.bone_mass_kg !== undefined && Number.isFinite(r.bone_mass_kg))
+      ?.bone_mass_kg ?? null;
+  const latestBodyFatPct =
+    [...allPoints].reverse().find((p) => p.body_fat_pct !== null)?.body_fat_pct ?? null;
 
   return {
     windowDays,
@@ -318,6 +327,8 @@ export function buildBodyCompositionAnalytics(
     latestEwma14dKg: latestEwma14d,
     latestLean7dKg: lean7Series[lean7Series.length - 1] ?? null,
     latestFatMass7dKg: fat7Series[fat7Series.length - 1] ?? null,
+    latestBoneMassKg,
+    latestBodyFatPct,
     leanDeltaKg,
     fatDeltaKg,
     hydration: {

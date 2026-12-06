@@ -260,7 +260,11 @@ export function BodyCompositionCard({
       </div>
 
       {hasExtended && (
-        <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+        <div
+          className={`mt-2 grid grid-cols-2 gap-2 text-xs ${
+            summary.latestWaterMassKg !== null ? "sm:grid-cols-4" : "sm:grid-cols-3"
+          }`}
+        >
           <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
             <div className="text-[var(--text-muted)]">
               {locale === "it" ? "Massa Magra" : "Lean Mass"}
@@ -269,19 +273,21 @@ export function BodyCompositionCard({
               {summary.latestLeanMassKg !== null ? `${summary.latestLeanMassKg} kg` : "—"}
             </div>
           </div>
-          <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
-            <div className="text-[var(--text-muted)]">
-              {locale === "it" ? "Acqua" : "Body Water"}
+          {summary.latestWaterMassKg !== null && (
+            <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
+              <div className="text-[var(--text-muted)]">
+                {locale === "it" ? "Acqua" : "Body Water"}
+              </div>
+              <div className="mt-0.5 text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                {summary.latestWaterMassKg} kg
+                {summary.latestWaterPct !== null && (
+                  <span className="ml-1 text-xs font-medium text-[var(--text-muted)]">
+                    ({summary.latestWaterPct}%)
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="mt-0.5 text-sm font-bold tabular-nums text-[var(--text-primary)]">
-              {summary.latestWaterMassKg !== null ? `${summary.latestWaterMassKg} kg` : "—"}
-              {summary.latestWaterPct !== null && (
-                <span className="ml-1 text-xs font-medium text-[var(--text-muted)]">
-                  ({summary.latestWaterPct}%)
-                </span>
-              )}
-            </div>
-          </div>
+          )}
           <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
             <div className="text-[var(--text-muted)]">
               {locale === "it" ? "Massa Ossea" : "Bone Mass"}
