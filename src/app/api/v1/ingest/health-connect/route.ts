@@ -6,6 +6,8 @@ import {
 } from "@/domain/biometrics/biometric-dto";
 import {
   extractIngestTokenFromHeaders,
+  type HealthConnectMeasurementEntry,
+  isHealthConnectTestPayload,
   parseHealthConnectPayload,
 } from "@/domain/ingestion/health-connect-parser";
 import { resolveLocalCalendarDate } from "@/domain/ingestion/workout-dto";
@@ -62,12 +64,17 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
-  const parsed = parseHealthConnectPayload(rawBody);
-  if (!parsed.ok) {
-    return NextResponse.json(
-      { error: { code: parsed.errorCode, message: parsed.message } },
-      { status: 422 },
-    );
+  const isTestPayload = isHealthConnectTestPayload(rawBody);
+  let entriesToPersist: HealthConnectMeasurementEntry[] = [];
+  if (!isTestPayload) {
+    const parsed = parseHealthConnectPayload(rawBody);
+    if (!parsed.ok) {
+      return NextResponse.json(
+        { error: { code: parsed.errorCode, message: parsed.message } },
+        { status: 422 },
+      );
+    }
+    entriesToPersist = parsed.entries;
   }
 
   const authHeader = request.headers.get("authorization");
@@ -93,7 +100,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     const tokenHash = await sha256Hex(rawToken);
-    const rpcEntries: Json = parsed.entries.map((entry) => ({
+    const rpcEntries: Json = entriesToPersist.map((entry) => ({
       calendar_date: entry.calendar_date,
       measured_at: entry.measured_at,
       body_mass_kg: entry.body_mass_kg,
@@ -123,7 +130,12 @@ export async function POST(request: Request): Promise<NextResponse> {
       );
     }
 
-    return NextResponse.json({ ok: true, upserted: outcome.upserted }, { status: 200 });
+    return NextResponse.json(
+      isTestPayload
+        ? { ok: true, test: true, upserted: 0 }
+        : { ok: true, upserted: outcome.upserted },
+      { status: 200 },
+    );
   }
 
   const supabase = await createRlsServerClient();
@@ -146,6 +158,10 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
+  if (isTestPayload) {
+    return NextResponse.json({ ok: true, test: true, upserted: 0 }, { status: 200 });
+  }
+
   const { data: profile } = await supabase
     .from("tenant_profiles")
     .select("default_timezone")
@@ -155,7 +171,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   const defaultTimezone = profile?.default_timezone ?? "UTC";
   const nowIso = new Date().toISOString();
 
-  const resolvedEntries = parsed.entries.map((entry) => ({
+  const resolvedEntries = entriesToPersist.map((entry) => ({
     ...entry,
     calendar_date:
       entry.calendar_date ??

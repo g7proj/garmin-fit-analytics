@@ -232,6 +232,15 @@ function collectCandidateItems(payload: unknown): CandidateItem[] {
 }
 
 /**
+ * Returns true when an incoming webhook payload is a synthetic test ping
+ * (e.g. HC Webhook `{"test": true, ...}`), so endpoints can verify auth
+ * without persisting fake test measurements.
+ */
+export function isHealthConnectTestPayload(payload: unknown): boolean {
+  return asRecord(payload)?.["test"] === true;
+}
+
+/**
  * Parses and validates Android Health Connect webhook JSON payloads into normalized
  * weight and body fat measurements, deduplicating multiple same-day readings by
  * keeping the latest timestamp while merging weight + body fat for that day.

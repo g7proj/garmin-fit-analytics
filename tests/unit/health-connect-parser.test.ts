@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   extractIngestTokenFromHeaders,
+  isHealthConnectTestPayload,
   MAX_HEALTH_CONNECT_ENTRIES,
   parseHealthConnectPayload,
 } from "@/domain/ingestion/health-connect-parser";
@@ -162,5 +163,50 @@ describe("extractIngestTokenFromHeaders", () => {
     expect(extractIngestTokenFromHeaders("Bearer too-short", null)).toBeNull();
     expect(extractIngestTokenFromHeaders(null, "has spaces in token string")).toBeNull();
     expect(extractIngestTokenFromHeaders(null, null)).toBeNull();
+  });
+});
+
+describe("isHealthConnectTestPayload and HC Webhook v1.9.34 compatibility", () => {
+  it("identifies synthetic HC Webhook test payloads without misclassifying real syncs", () => {
+    expect(
+      isHealthConnectTestPayload({
+        timestamp: "2026-12-06T13:11:03.081034+01:00",
+        app_version: "1.9.34",
+        test: true,
+        weight: [{ kilograms: 75.5, time: "2026-12-05T08:30:00+01:00" }],
+      }),
+    ).toBe(true);
+
+    expect(isHealthConnectTestPayload({ test: false, weight: [{ kilograms: 84.5 }] })).toBe(false);
+    expect(isHealthConnectTestPayload({ weight: [{ kilograms: 84.5 }] })).toBe(false);
+    expect(isHealthConnectTestPayload(null)).toBe(false);
+    expect(isHealthConnectTestPayload([])).toBe(false);
+  });
+
+  it("decodes HC Webhook v1.9.34 real payload and ignores extra body composition arrays cleanly", () => {
+    const realV1934 = {
+      timestamp: "2026-12-06T13:11:03.081034+01:00",
+      app_version: "1.9.34",
+      timezone: "Europe/Rome",
+      weight: [{ kilograms: 84.3, time: "2026-12-06T07:45:00+01:00" }],
+      body_fat: [{ percentage: 22.8, time: "2026-12-06T07:45:00+01:00" }],
+      basal_metabolic_rate: [{ watts: 85.0, time: "2026-12-06T07:00:00+01:00" }],
+      lean_body_mass: [{ kilograms: 65.1, time: "2026-12-06T07:45:00+01:00" }],
+      body_water_mass: [{ kilograms: 44.0, time: "2026-12-06T07:45:00+01:00" }],
+      bone_mass: [{ kilograms: 3.3, time: "2026-12-06T07:45:00+01:00" }],
+    };
+
+    expect(isHealthConnectTestPayload(realV1934)).toBe(false);
+    const res = parseHealthConnectPayload(realV1934, "Europe/Rome");
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.entries).toEqual([
+      {
+        calendar_date: null,
+        measured_at: "2026-12-06T06:45:00.000Z",
+        body_mass_kg: 84.3,
+        body_fat_pct: 22.8,
+      },
+    ]);
   });
 });
