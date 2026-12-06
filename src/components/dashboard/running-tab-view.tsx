@@ -20,6 +20,10 @@ import { MetricTooltip } from "@/components/ui/metric-tooltip";
 import type { ThemePreference } from "@/components/ui/theme-language-controls";
 import { computeAerobicEfficiencyFactor } from "@/domain/analytics/correlation-forecast";
 import {
+  computeRelativeRunningPower,
+  computeWeightRunningCorrelations,
+} from "@/domain/analytics/body-composition-analytics";
+import {
   compareTwoRuns,
   computeGapEfficiencyFactor,
   computeGradeAdjustedPaceSecPerKm,
@@ -30,6 +34,7 @@ import {
   type RunSessionType,
 } from "@/domain/analytics/workout-detail";
 import type { HrZoneRange } from "@/domain/analytics/zone-calibration";
+import type { ParsedDailyBiometricDto } from "@/domain/biometrics/biometric-dto";
 import type {
   ParsedWorkoutDto,
   ParsedWorkoutStreamsDto,
@@ -51,6 +56,8 @@ export interface RunningWorkoutItem extends ParsedWorkoutDto {
 interface RunningTabViewProps {
   readonly workouts: readonly RunningWorkoutItem[];
   readonly calibratedZones: readonly HrZoneRange[];
+  readonly dailyBiometrics?: readonly ParsedDailyBiometricDto[] | undefined;
+  readonly profileBodyMassKg?: number | null | undefined;
   readonly isAuthenticatedDb: boolean;
   readonly theme: ThemePreference;
   readonly locale: Locale;
@@ -109,6 +116,8 @@ const ZONE_BAR_COLORS: Record<"Z1" | "Z2" | "Z3" | "Z4" | "Z5", string> = {
 export function RunningTabView({
   workouts,
   calibratedZones,
+  dailyBiometrics = [],
+  profileBodyMassKg = null,
   isAuthenticatedDb,
   theme,
   locale,
@@ -257,6 +266,24 @@ export function RunningTabView({
           )
         : null,
     [selectedWorkout],
+  );
+
+  const relativePower = useMemo(
+    () =>
+      selectedWorkout
+        ? computeRelativeRunningPower(
+            selectedWorkout.avg_power_watts,
+            selectedWorkout.local_date,
+            dailyBiometrics,
+            profileBodyMassKg,
+          )
+        : null,
+    [selectedWorkout, dailyBiometrics, profileBodyMassKg],
+  );
+
+  const weightCorr = useMemo(
+    () => computeWeightRunningCorrelations(workouts, dailyBiometrics),
+    [workouts, dailyBiometrics],
   );
 
   const runComparison = useMemo(() => {
@@ -466,6 +493,18 @@ export function RunningTabView({
                           .join(" · ")}
                       </span>
                     ) : null}
+                    {relativePower && (
+                      <span
+                        title={
+                          relativePower.sourceDate
+                            ? `${locale === "it" ? "Peso del" : "Mass on"} ${relativePower.sourceDate}: ${relativePower.massKg} kg`
+                            : `${locale === "it" ? "Peso profilo" : "Profile mass"}: ${relativePower.massKg} kg`
+                        }
+                        className="rounded border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-xs font-semibold tabular-nums text-indigo-700 dark:text-indigo-300"
+                      >
+                        {selectedWorkout.avg_power_watts} W · {relativePower.wattsPerKg} W/kg
+                      </span>
+                    )}
                   </div>
                   <p className="mt-1 text-xs text-[var(--text-muted)]">
                     {selectedWorkout.local_date} · {selectedWorkout.timezone_iana} ·{" "}
@@ -688,6 +727,26 @@ export function RunningTabView({
                   </div>
                 </div>
               </div>
+
+              {(weightCorr.pearsonMassVsEf !== null || weightCorr.pearsonMassVsVo2 !== null) && (
+                <div className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2 text-[11px] tabular-nums text-[var(--text-secondary)]">
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {locale === "it" ? "Correlazione Peso ↔ Corsa:" : "Weight ↔ Run Correlation:"}
+                  </span>
+                  {weightCorr.pearsonMassVsEf !== null && (
+                    <span>
+                      {locale === "it" ? "Peso vs EF" : "Mass vs EF"}: r ={" "}
+                      <strong>{weightCorr.pearsonMassVsEf}</strong> (n={weightCorr.sampleCountEf})
+                    </span>
+                  )}
+                  {weightCorr.pearsonMassVsVo2 !== null && (
+                    <span>
+                      {locale === "it" ? "Peso vs VO2Max" : "Mass vs VO2Max"}: r ={" "}
+                      <strong>{weightCorr.pearsonMassVsVo2}</strong> (n={weightCorr.sampleCountVo2})
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* 3. Interactive Route Map */}
               {selectedWorkout.route_polyline && (

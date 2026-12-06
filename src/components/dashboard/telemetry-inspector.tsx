@@ -41,6 +41,7 @@ import {
   buildPerformanceTrajectories,
   buildRecoveryCorrelationSummary,
 } from "@/domain/analytics/correlation-forecast";
+import { buildBodyCompositionAnalytics } from "@/domain/analytics/body-composition-analytics";
 import {
   buildHybridAnalyticsSnapshot,
 } from "@/domain/analytics/hybrid-readiness";
@@ -92,6 +93,7 @@ export function TelemetryInspector() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>("today");
+  const [wellnessSubTab, setWellnessSubTab] = useState<"recovery" | "composition">("recovery");
   const [trendWindow, setTrendWindow] = useState<7 | 30>(7);
   const [isAuthenticatedDb, setIsAuthenticatedDb] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
@@ -442,14 +444,37 @@ export function TelemetryInspector() {
     () => summarizeWellnessKpis(data.sleepRecords, data.dailyBiometrics, 7),
     [data.sleepRecords, data.dailyBiometrics],
   );
+  const bodyCompAnalytics30d = useMemo(
+    () =>
+      buildBodyCompositionAnalytics(data.dailyBiometrics, {
+        windowDays: 30,
+        hrvDeltaVs30dPct: wellnessKpis7d.hrv_delta_vs_30d_pct,
+        rhrDeltaVs30dBpm: wellnessKpis7d.rhr_delta_vs_30d_bpm,
+      }),
+    [
+      data.dailyBiometrics,
+      wellnessKpis7d.hrv_delta_vs_30d_pct,
+      wellnessKpis7d.rhr_delta_vs_30d_bpm,
+    ],
+  );
   const dailyActionBrief = useMemo(
     () =>
       buildDailyActionBrief(
         hybridSnapshot.readiness,
         hybridSnapshot.acwrHybrid,
         wellnessKpis7d,
+        {
+          hydrationAlert: bodyCompAnalytics30d.hydration.alert,
+          aggressiveDeficitAlert: bodyCompAnalytics30d.energyBalance.aggressiveDeficitAlert,
+        },
       ),
-    [hybridSnapshot.readiness, hybridSnapshot.acwrHybrid, wellnessKpis7d],
+    [
+      hybridSnapshot.readiness,
+      hybridSnapshot.acwrHybrid,
+      wellnessKpis7d,
+      bodyCompAnalytics30d.hydration.alert,
+      bodyCompAnalytics30d.energyBalance.aggressiveDeficitAlert,
+    ],
   );
   const bodyComposition = useMemo(
     () => buildBodyCompositionSummary(data.dailyBiometrics, 30),
@@ -780,6 +805,10 @@ export function TelemetryInspector() {
             racePredictions={racePredictions}
             latestBioWithGarminPreds={latestBioWithGarminPreds}
             bodyComposition={bodyComposition}
+            onOpenComposition={() => {
+              setWellnessSubTab("composition");
+              setActiveTab("wellness");
+            }}
             locale={locale}
             dict={dict}
           />
@@ -791,6 +820,8 @@ export function TelemetryInspector() {
             calibratedZones={
               zoneCalibration.lthrZones ?? zoneCalibration.karvonenZones
             }
+            dailyBiometrics={data.dailyBiometrics}
+            profileBodyMassKg={profileHr.body_mass_kg ?? null}
             isAuthenticatedDb={isAuthenticatedDb}
             theme={theme}
             locale={locale}
@@ -817,6 +848,9 @@ export function TelemetryInspector() {
           <LiftingTabView
             liftProgressions={hybridSnapshot.liftProgressions}
             liftingWorkouts={liftingWorkouts}
+            dailyBiometrics={data.dailyBiometrics}
+            profileBodyMassKg={profileHr.body_mass_kg ?? null}
+            profileSex={profileHr.sex_biological ?? "unspecified"}
             editingSetKey={editingSetKey}
             editSlug={editSlug}
             editReps={editReps}
@@ -853,6 +887,8 @@ export function TelemetryInspector() {
             trendSeries={trendSeries}
             trendWindow={trendWindow}
             onTrendWindowChange={setTrendWindow}
+            activeSubTab={wellnessSubTab}
+            onSubTabChange={setWellnessSubTab}
             locale={locale}
             dict={dict}
           />

@@ -26,7 +26,14 @@ export type ActionBriefReasonCode =
   | "respiration_elevated"
   | "hrv_suppressed"
   | "sleep_debt_high"
-  | "circadian_irregular";
+  | "circadian_irregular"
+  | "hydration_low"
+  | "aggressive_deficit";
+
+export interface DailyActionBriefBodyCompFlags {
+  readonly hydrationAlert?: boolean;
+  readonly aggressiveDeficitAlert?: boolean;
+}
 
 export interface DailyActionBrief {
   readonly status: ActionBriefStatus;
@@ -74,6 +81,7 @@ export function buildDailyActionBrief(
   readiness: ReadinessBriefInput,
   acwr: AcwrBriefInput,
   wellness: WellnessKpiSummary,
+  bodyCompFlags?: DailyActionBriefBodyCompFlags,
 ): DailyActionBrief {
   const reasons: ActionBriefReasonCode[] = [];
   let recoverFlags = 0;
@@ -115,6 +123,16 @@ export function buildDailyActionBrief(
 
   if (wellness.circadian.status === "irregular") {
     reasons.push("circadian_irregular");
+    cautionFlags += 1;
+  }
+
+  if (bodyCompFlags?.aggressiveDeficitAlert) {
+    reasons.push("aggressive_deficit");
+    recoverFlags += 1;
+  }
+
+  if (bodyCompFlags?.hydrationAlert) {
+    reasons.push("hydration_low");
     cautionFlags += 1;
   }
 

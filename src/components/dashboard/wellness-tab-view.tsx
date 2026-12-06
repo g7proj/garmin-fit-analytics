@@ -7,6 +7,7 @@ import {
   LoadVsRecoveryChart,
   StressBreakdownBar,
 } from "@/components/dashboard/biometrics-charts";
+import { BodyCompositionPanel } from "@/components/dashboard/body-composition-panel";
 import { RecordSelectorRail } from "@/components/dashboard/record-selector-rail";
 import { formatPaceSecPerKm } from "@/components/ui/formatters";
 import type { Locale, UiDictionary } from "@/components/ui/i18n";
@@ -32,6 +33,8 @@ interface WellnessTabViewProps {
   readonly trendSeries: readonly DailyTrendPoint[];
   readonly trendWindow: 7 | 30;
   readonly onTrendWindowChange: (days: 7 | 30) => void;
+  readonly activeSubTab?: "recovery" | "composition" | undefined;
+  readonly onSubTabChange?: ((tab: "recovery" | "composition") => void) | undefined;
   readonly locale?: Locale;
   readonly dict: UiDictionary;
 }
@@ -43,10 +46,15 @@ export function WellnessTabView({
   trendSeries,
   trendWindow,
   onTrendWindowChange,
+  activeSubTab,
+  onSubTabChange,
   locale = "en",
   dict,
 }: WellnessTabViewProps) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [internalSubTab, setInternalSubTab] = useState<"recovery" | "composition">("recovery");
+  const currentSubTab = activeSubTab ?? internalSubTab;
+  const setSubTab = onSubTabChange ?? setInternalSubTab;
 
   const tooltipLabels = {
     what: dict.labels.tooltipWhat,
@@ -106,30 +114,72 @@ export function WellnessTabView({
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <HeartPulse className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-            {dict.tabs.wellness} ({trendWindow}d)
-          </h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <HeartPulse className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              {dict.tabs.wellness}
+            </h2>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label={locale === "it" ? "Sottosezioni Wellness" : "Wellness sections"}
+            className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
+          >
+            {(
+              [
+                { key: "recovery", label: locale === "it" ? "Recupero" : "Recovery" },
+                { key: "composition", label: locale === "it" ? "Composizione" : "Composition" },
+              ] as const
+            ).map((sub) => (
+              <button
+                key={sub.key}
+                type="button"
+                role="tab"
+                aria-selected={currentSubTab === sub.key}
+                onClick={() => setSubTab(sub.key)}
+                className={`min-h-11 rounded-md px-3 text-xs font-semibold transition ${
+                  currentSubTab === sub.key
+                    ? "bg-indigo-600/10 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
-          {([7, 30] as const).map((days) => (
-            <button
-              key={days}
-              type="button"
-              onClick={() => onTrendWindowChange(days)}
-              className={`min-h-8 rounded-md px-3 text-xs font-semibold transition ${
-                trendWindow === days
-                  ? "bg-indigo-600/10 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
-                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              {days}d
-            </button>
-          ))}
-        </div>
+        {currentSubTab === "recovery" && (
+          <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
+            {([7, 30] as const).map((days) => (
+              <button
+                key={days}
+                type="button"
+                onClick={() => onTrendWindowChange(days)}
+                className={`min-h-11 rounded-md px-3 text-xs font-semibold transition ${
+                  trendWindow === days
+                    ? "bg-indigo-600/10 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {days}d
+              </button>
+            ))}
+          </div>
+        )}
       </div>
+
+      {currentSubTab === "composition" ? (
+        <BodyCompositionPanel
+          dailyBiometrics={dailyBiometrics}
+          wellnessKpis={kpis}
+          locale={locale}
+          dict={dict}
+        />
+      ) : (
+        <>
 
       {/* Autonomic & Recovery KPI Strip */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -472,8 +522,8 @@ export function WellnessTabView({
         </article>
       )}
 
-      {/* Biometric Trend Charts with Baseline Bands */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {/* Biometric Trend Charts with Baseline Bands (3 on one desktop row) */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <BiometricTrendChart
           title={dict.labels.overnightHrv}
           unit="ms"
@@ -516,6 +566,8 @@ export function WellnessTabView({
         tooltipLabels={tooltipLabels}
         locale={locale}
       />
+        </>
+      )}
     </section>
   );
 }

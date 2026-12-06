@@ -53,6 +53,7 @@ interface TodayTabViewProps {
   readonly racePredictions: ReturnType<typeof predictRaceTimes> | null;
   readonly latestBioWithGarminPreds: ParsedDailyBiometricDto | null;
   readonly bodyComposition: ReturnType<typeof buildBodyCompositionSummary>;
+  readonly onOpenComposition?: (() => void) | undefined;
   readonly locale: Locale;
   readonly dict: UiDictionary;
 }
@@ -78,6 +79,7 @@ export function TodayTabView({
   racePredictions,
   latestBioWithGarminPreds,
   bodyComposition,
+  onOpenComposition,
   locale,
   dict,
 }: TodayTabViewProps) {
@@ -349,6 +351,7 @@ export function TodayTabView({
         summary={bodyComposition}
         dict={dict}
         locale={locale}
+        onOpenComposition={onOpenComposition}
       />
     </section>
   );

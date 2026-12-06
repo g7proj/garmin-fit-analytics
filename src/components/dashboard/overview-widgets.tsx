@@ -21,6 +21,8 @@ const REASON_COPY: Record<Locale, Record<ActionBriefReasonCode, string>> = {
     hrv_suppressed: "HRV suppressed (>12% below 30d baseline)",
     sleep_debt_high: "7d sleep debt > 3h: prioritize earlier bedtime",
     circadian_irregular: "Irregular sleep/wake schedule (>60m SD)",
+    hydration_low: "Body water dropped below 14d baseline: hydrate & refuel glycogen",
+    aggressive_deficit: "Rapid weight drop (>1%/wk) with suppressed HRV: increase recovery fuel",
   },
   it: {
     readiness_optimal: "Prontezza ottimale: via libera a lavori di soglia o qualità",
@@ -32,6 +34,8 @@ const REASON_COPY: Record<Locale, Record<ActionBriefReasonCode, string>> = {
     hrv_suppressed: "HRV soppressa (>12% sotto la baseline 30g)",
     sleep_debt_high: "Debito di sonno 7g > 3h: anticipa l'orario del sonno",
     circadian_irregular: "Orari sonno/sveglia irregolari (>60m DS)",
+    hydration_low: "Idratazione sotto baseline 14g: reintegra liquidi e carboidrati",
+    aggressive_deficit: "Calo peso rapido (>1%/sett) con HRV bassa: aumenta apporto calorico",
   },
 };
 
@@ -165,10 +169,12 @@ export function BodyCompositionCard({
   summary,
   dict,
   locale,
+  onOpenComposition,
 }: {
   readonly summary: BodyCompositionSummary;
   readonly dict: UiDictionary;
   readonly locale: Locale;
+  readonly onOpenComposition?: (() => void) | undefined;
 }) {
   const hasExtended =
     summary.latestLeanMassKg !== null ||
@@ -194,11 +200,22 @@ export function BodyCompositionCard({
           <span>{dict.labels.bodyCompositionTitle}</span>
           <MetricTooltip copy={dict.tooltips.body_composition} labels={tooltipLabels} />
         </div>
-        {summary.latestDate && (
-          <span className="text-xs tabular-nums text-[var(--text-muted)]">
-            {summary.latestDate}
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {summary.latestDate && (
+            <span className="text-xs tabular-nums text-[var(--text-muted)]">
+              {summary.latestDate}
+            </span>
+          )}
+          {onOpenComposition && (
+            <button
+              type="button"
+              onClick={onOpenComposition}
+              className="inline-flex min-h-9 items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-2.5 text-[11px] font-semibold text-indigo-600 transition hover:border-indigo-500/40 dark:text-indigo-300"
+            >
+              {locale === "it" ? "Vedi trend →" : "View trends →"}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
