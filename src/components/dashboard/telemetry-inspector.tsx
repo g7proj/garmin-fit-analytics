@@ -876,7 +876,6 @@ export function TelemetryInspector() {
 
         {activeTab === "lifting" && (
           <LiftingTabView
-            liftProgressions={hybridSnapshot.liftProgressions}
             liftingWorkouts={liftingWorkouts}
             dailyBiometrics={data.dailyBiometrics}
             profileBodyMassKg={profileHr.body_mass_kg ?? null}
@@ -894,6 +893,7 @@ export function TelemetryInspector() {
             }}
             onCancelSetEdit={() => setEditingSetKey(null)}
             locale={locale}
+            dict={dict}
           />
         )}
 

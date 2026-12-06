@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { RecordSelectorRail } from "@/components/dashboard/record-selector-rail";
 import { RouteMap } from "@/components/dashboard/route-map";
 import { RunIntervalsCard } from "@/components/dashboard/run-intervals-card";
+import { RunningPrBoard } from "@/components/dashboard/running-pr-board";
 import { WorkoutTimelineChart } from "@/components/dashboard/workout-timeline-chart";
 import {
   formatDuration,
@@ -33,6 +34,7 @@ import {
   computeHeatAdjustedMetrics,
   detectRunIntervals,
 } from "@/domain/analytics/running-weather-intervals";
+import { buildRunningPrBoard } from "@/domain/analytics/personal-records";
 import {
   analyzeSingleRunDetail,
   classifyRunSessionType,
@@ -310,6 +312,11 @@ export function RunningTabView({
         ? detectRunIntervals(selectedWorkout, activeWorkoutStreams)
         : null,
     [selectedWorkout, activeWorkoutStreams],
+  );
+
+  const runningPrBoard = useMemo(
+    () => buildRunningPrBoard(workouts),
+    [workouts],
   );
 
   const runComparison = useMemo(() => {
@@ -988,6 +995,15 @@ export function RunningTabView({
                 </div>
               </article>
             )}
+
+            <RunningPrBoard
+              board={runningPrBoard}
+              locale={locale}
+              dict={dict}
+              onSelectWorkout={(hash) => {
+                setSelectedHash(hash);
+              }}
+            />
 
             {runComparison && (
               <article className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">

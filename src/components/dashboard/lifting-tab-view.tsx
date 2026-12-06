@@ -1,18 +1,14 @@
 "use client";
 
 import { Check, Pencil, X } from "lucide-react";
+import { useMemo } from "react";
+import { LiftingPrBoard } from "@/components/dashboard/lifting-pr-board";
 import type { RunningWorkoutItem } from "@/components/dashboard/running-tab-view";
-import type { Locale } from "@/components/ui/i18n";
-import {
-  computeRelativeStrengthMetrics,
-  resolveBodyMassForDate,
-  resolveLeanMassForDate,
-} from "@/domain/analytics/body-composition-analytics";
-import type { buildHybridAnalyticsSnapshot } from "@/domain/analytics/hybrid-readiness";
+import type { Locale, UiDictionary } from "@/components/ui/i18n";
+import { buildLiftingPrBoard } from "@/domain/analytics/personal-records";
 import type { ParsedDailyBiometricDto } from "@/domain/biometrics/biometric-dto";
 
 interface LiftingTabViewProps {
-  readonly liftProgressions: ReturnType<typeof buildHybridAnalyticsSnapshot>["liftProgressions"];
   readonly liftingWorkouts: readonly RunningWorkoutItem[];
   readonly dailyBiometrics?: readonly ParsedDailyBiometricDto[] | undefined;
   readonly profileBodyMassKg?: number | null | undefined;
@@ -34,10 +30,10 @@ interface LiftingTabViewProps {
   readonly onSaveSetEdit: (workout: RunningWorkoutItem, setOrder: number) => void;
   readonly onCancelSetEdit: () => void;
   readonly locale: Locale;
+  readonly dict: UiDictionary;
 }
 
 export function LiftingTabView({
-  liftProgressions,
   liftingWorkouts,
   dailyBiometrics = [],
   profileBodyMassKg = null,
@@ -53,62 +49,23 @@ export function LiftingTabView({
   onSaveSetEdit,
   onCancelSetEdit,
   locale,
+  dict,
 }: LiftingTabViewProps) {
   const isIt = locale === "it";
 
+  const liftingPrBoard = useMemo(
+    () =>
+      buildLiftingPrBoard(liftingWorkouts, {
+        dailyBiometrics,
+        profileBodyMassKg,
+        profileSex,
+      }),
+    [liftingWorkouts, dailyBiometrics, profileBodyMassKg, profileSex],
+  );
+
   return (
     <section className="space-y-4">
-      {liftProgressions.length > 0 && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {liftProgressions.slice(0, 6).map((lift) => {
-            const latestDate = lift.points[lift.points.length - 1]?.local_date ?? "";
-            const resolvedBw = latestDate
-              ? (resolveBodyMassForDate(latestDate, dailyBiometrics, profileBodyMassKg)?.massKg ??
-                null)
-              : profileBodyMassKg;
-            const resolvedLbm = latestDate
-              ? resolveLeanMassForDate(latestDate, dailyBiometrics)
-              : null;
-            const rel = computeRelativeStrengthMetrics(
-              lift.best_e1rm_kg,
-              resolvedBw,
-              resolvedLbm,
-              profileSex,
-            );
-
-            return (
-              <article
-                key={lift.exercise_slug}
-                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5"
-              >
-                <div className="font-mono text-xs text-emerald-600 dark:text-emerald-300">
-                  {lift.exercise_slug}
-                </div>
-                <div className="mt-1 flex items-baseline justify-between">
-                  <span className="text-xl font-bold tabular-nums text-[var(--text-primary)]">
-                    {lift.best_e1rm_kg} kg
-                  </span>
-                  <span className="text-xs text-[var(--text-muted)]">
-                    {isIt ? "Miglior e1RM" : "Best e1RM"} ({lift.points.length}
-                    {isIt ? "g" : "d"})
-                  </span>
-                </div>
-                {(rel.ratioBodyWeight !== null || rel.dotsScore !== null) && (
-                  <div className="mt-1.5 flex flex-wrap gap-2 text-[11px] tabular-nums text-[var(--text-muted)]">
-                    {rel.ratioBodyWeight !== null && (
-                      <span>{rel.ratioBodyWeight}×BW</span>
-                    )}
-                    {rel.ratioLeanMass !== null && (
-                      <span>{rel.ratioLeanMass}×LBM</span>
-                    )}
-                    {rel.dotsScore !== null && <span>DOTS {rel.dotsScore}</span>}
-                  </div>
-                )}
-              </article>
-            );
-          })}
-        </div>
-      )}
+      <LiftingPrBoard board={liftingPrBoard} locale={locale} dict={dict} />
 
       {liftingWorkouts.length === 0 ? (
         <p className="text-sm text-[var(--text-muted)]">

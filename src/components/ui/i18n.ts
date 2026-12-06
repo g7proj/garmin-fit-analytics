@@ -75,7 +75,9 @@ export type TooltipKey =
   | "weekly_review"
   | "training_goal"
   | "heat_adjusted_ef"
-  | "interval_detection";
+  | "interval_detection"
+  | "running_pr_board"
+  | "lifting_pr_board";
 
 export interface UiDictionary {
   readonly headerSubtitle: string;
@@ -798,6 +800,22 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         action:
           "Respect Kiprun recovery targets and avoid exceeding fast target bounds on early blocks so quality holds through the closing set.",
       },
+      running_pr_board: {
+        title: "Running Personal Records & Progression",
+        what: "Scans contiguous lap windows and whole-run efforts to track your fastest 1K, 5K, 10K, Half Marathon, Best Aerobic Efficiency (EF), and Longest Run over time.",
+        howToRead:
+          "Green 30d PR badges flag benchmarks set within the last 30 days. Select any tile to inspect chronological PR breakthroughs.",
+        action:
+          "Use Best EF and 5K/10K progressions together: faster pace at steady/lower HR confirms real aerobic fitness gains before a race.",
+      },
+      lifting_pr_board: {
+        title: "Lifting Personal Records & Strength Progression",
+        what: "Tracks estimated 1RM, peak load lifted, Best 3RM, Best 5RM, and body-weight normalized ratios (×BW, ×LBM, DOTS) per exercise.",
+        howToRead:
+          "Warmup sets are excluded. Select an exercise card to inspect session-by-session e1RM progression with highlighted PR breakthroughs.",
+        action:
+          "Track e1RM alongside 3RM/5RM so hybrid hypertrophy and strength cycles improve without overtaxing running recovery.",
+      },
     },
   },
   it: {
@@ -1431,6 +1449,22 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "Aderenza Target % mostra quante ripetute rientrano nella zona di passo o FC prevista. Sui blocchi uniformi, Fade % confronta la seconda metà con la prima (<= 0% = tenuta ottima); sui misti il Fade non viene forzato.",
         action:
           "Rispetta i recuperi Kiprun e non forzare oltre il limite veloce nei primi blocchi per mantenere qualità fino all'ultima frazione.",
+      },
+      running_pr_board: {
+        title: "Personal Record Corsa & Progressione",
+        what: "Analizza finestre di lap contigui e intere sessioni per tracciare i record su 1K, 5K, 10K, Mezza Maratona, Miglior Efficienza Aerobica (EF) e Corsa più Lunga.",
+        howToRead:
+          "Il badge verde PR 30g segnala record battuti negli ultimi 30 giorni. Tocca qualsiasi card per vedere la curva cronologica dei miglioramenti.",
+        action:
+          "Osserva insieme passo 5K/10K ed EF: miglioramenti di EF a parità di FC confermano progressi aerobici reali in vista della gara.",
+      },
+      lifting_pr_board: {
+        title: "Personal Record Pesi & Forza Relativa",
+        what: "Calcola per ogni esercizio il miglior e1RM stimato, carico massimo (1RM/Max), miglior 3RM, 5RM e rapporti relativi (×BW, ×LBM, punteggio DOTS).",
+        howToRead:
+          "Esclude le serie di riscaldamento. Seleziona un esercizio per vedere l'andamento cronologico dell'e1RM con i picchi di nuovo record evidenziati.",
+        action:
+          "Bilancia progressioni su 3RM/5RM ed e1RM rispetto al carico di corsa settimanale per evitare interferenze muscolari.",
       },
     },
   },
