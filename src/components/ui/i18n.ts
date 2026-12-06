@@ -73,7 +73,9 @@ export type TooltipKey =
   | "bc_recomposition"
   | "bc_body_fat_pct"
   | "weekly_review"
-  | "training_goal";
+  | "training_goal"
+  | "heat_adjusted_ef"
+  | "interval_detection";
 
 export interface UiDictionary {
   readonly headerSubtitle: string;
@@ -780,6 +782,22 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         action:
           "During the final 14-day Taper window, protect leg freshness by trimming lower-body strength volume while keeping intensity crisp.",
       },
+      heat_adjusted_ef: {
+        title: "Heat- & Humidity-Normalized Pace and EF",
+        what: "Estimates the equivalent cool-weather pace and Aerobic Efficiency Factor (EF) by combining ambient temperature and dew point (°F thermal sum).",
+        howToRead:
+          "Thermal load bands (Temp °F + Dew Point °F): < 110 Optimal (0% penalty) · 110–130 Mild/Moderate (~0.5–3%) · 130–150 High (~3–6.5%) · >= 150 Extreme (> 6.5%).",
+        action:
+          "In summer heat, compare Heat-Adj EF rather than raw EF so elevated heart rate from thermoregulation isn't misread as lost fitness.",
+      },
+      interval_detection: {
+        title: "Automatic Interval & Repeat Breakdown",
+        what: "Isolates fast work repeats and recovery intervals from structured Garmin/Kiprun laps or 1Hz velocity streams, computing pace fade and 60s HR recovery (HRR).",
+        howToRead:
+          "Pace Fade % compares the second half of reps against the first half (<= 0% = even/strong finish; > +3% = started too fast). Higher HRR 60s indicates faster parasympathetic rebound.",
+        action:
+          "Aim for consistent splits across all Kiprun repeats (fade within ±2%) rather than burning out on the opening rep.",
+      },
     },
   },
   it: {
@@ -1397,6 +1415,22 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "Mostra conto alla rovescia, fase del ciclo (Base, Costruzione, Picco, Scarico <= 14g) e scarto tra passo obiettivo e passo attualmente proiettato.",
         action:
           "Negli ultimi 14 giorni di Taper riduci il volume pesi sulle gambe per arrivare brillante alla gara o al test.",
+      },
+      heat_adjusted_ef: {
+        title: "Passo & Efficienza Normalizzati al Caldo",
+        what: "Stima il passo equivalente e l'Efficiency Factor (EF) in condizioni fresche combinando temperatura ambientale e punto di rugiada (indice termico °F).",
+        howToRead:
+          "Fasce (Temp °F + Punto di rugiada °F): < 110 Ottimale (0%) · 110–130 Lieve/Moderato (~0.5–3%) · 130–150 Caldo Elevato (~3–6.5%) · >= 150 Estremo (> 6.5%).",
+        action:
+          "In estate confronta l'EF normalizzato al caldo invece dell'EF grezzo, così il sovraccarico cardiaco termico non sembra un calo di forma.",
+      },
+      interval_detection: {
+        title: "Analisi Automatica Ripetute & Recuperi",
+        what: "Isola le frazioni veloci e i recuperi dai lap strutturati (Garmin/Kiprun) o dallo stream 1Hz di velocità, calcolando tenuta di passo e recupero cardiaco (HRR 60s).",
+        howToRead:
+          "Fade % confronta la seconda metà delle ripetute con la prima (<= 0% = chiusura regolare/in progressione; > +3% = partenza troppo forte). Un HRR 60s più alto indica miglior recupero.",
+        action:
+          "Cerca ripetute uniformi (fade entro ±2%) evitando di partire troppo forte nella prima frazione.",
       },
     },
   },

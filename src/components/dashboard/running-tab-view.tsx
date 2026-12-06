@@ -9,6 +9,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { RecordSelectorRail } from "@/components/dashboard/record-selector-rail";
 import { RouteMap } from "@/components/dashboard/route-map";
+import { RunIntervalsCard } from "@/components/dashboard/run-intervals-card";
 import { WorkoutTimelineChart } from "@/components/dashboard/workout-timeline-chart";
 import {
   formatDuration,
@@ -28,6 +29,10 @@ import {
   computeGapEfficiencyFactor,
   computeGradeAdjustedPaceSecPerKm,
 } from "@/domain/analytics/running-advanced";
+import {
+  computeHeatAdjustedMetrics,
+  detectRunIntervals,
+} from "@/domain/analytics/running-weather-intervals";
 import {
   analyzeSingleRunDetail,
   classifyRunSessionType,
@@ -286,6 +291,27 @@ export function RunningTabView({
     [workouts, dailyBiometrics],
   );
 
+  const heatAdjusted = useMemo(
+    () =>
+      selectedWorkout
+        ? computeHeatAdjustedMetrics({
+            avgSpeed_mps: selectedWorkout.avg_speed_mps,
+            avgHr_bpm: selectedWorkout.avg_hr_bpm,
+            temp_c: selectedWorkout.weather_temp_c,
+            humidity_pct: selectedWorkout.weather_humidity_pct,
+          })
+        : null,
+    [selectedWorkout],
+  );
+
+  const intervalAnalysis = useMemo(
+    () =>
+      selectedWorkout
+        ? detectRunIntervals(selectedWorkout, activeWorkoutStreams)
+        : null,
+    [selectedWorkout, activeWorkoutStreams],
+  );
+
   const runComparison = useMemo(() => {
     if (workouts.length < 2) return null;
     const runB =
@@ -493,6 +519,26 @@ export function RunningTabView({
                           .join(" · ")}
                       </span>
                     ) : null}
+                    {heatAdjusted && heatAdjusted.heatBand !== "optimal" && (
+                      <span className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                        {locale === "it"
+                          ? heatAdjusted.heatBand === "extreme"
+                            ? "Caldo Estremo"
+                            : heatAdjusted.heatBand === "high"
+                              ? "Caldo Elevato"
+                              : heatAdjusted.heatBand === "moderate"
+                                ? "Caldo Moderato"
+                                : "Caldo Lieve"
+                          : heatAdjusted.heatBand === "extreme"
+                            ? "Extreme Heat"
+                            : heatAdjusted.heatBand === "high"
+                              ? "High Heat"
+                              : heatAdjusted.heatBand === "moderate"
+                                ? "Moderate Heat"
+                                : "Mild Heat"}{" "}
+                        · Td {heatAdjusted.dewPoint_c}°C
+                      </span>
+                    )}
                     {relativePower && (
                       <span
                         title={
@@ -644,6 +690,9 @@ export function RunningTabView({
                   <div className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
                     GAP {formatPaceSec(selectedGapSecPerKm)}
                     {selectedGapEf !== null ? ` · EF ${selectedGapEf}` : ""}
+                    {heatAdjusted && heatAdjusted.slowdownPct >= 0.5
+                      ? ` · ${locale === "it" ? "Caldo" : "Heat-Adj"} ${formatPaceSec(heatAdjusted.heatAdjustedPaceSecPerKm)}`
+                      : ""}
                   </div>
                 </div>
 
@@ -658,15 +707,26 @@ export function RunningTabView({
                 <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3">
                   <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
                     <span>Efficiency (EF)</span>
-                    <MetricTooltip copy={dict.tooltips.efficiency_factor} labels={tooltipLabels} />
+                    <MetricTooltip
+                      copy={
+                        heatAdjusted && heatAdjusted.slowdownPct >= 0.5
+                          ? dict.tooltips.heat_adjusted_ef
+                          : dict.tooltips.efficiency_factor
+                      }
+                      labels={tooltipLabels}
+                    />
                   </div>
                   <div className="mt-1 text-base font-bold tabular-nums text-[var(--text-primary)]">
                     {detail.efficiencyFactor ?? "—"}
                   </div>
                   <div className="mt-0.5 text-[11px] tabular-nums text-emerald-700 dark:text-emerald-300">
-                    {detail.efDeltaPct !== null
-                      ? `${detail.efDeltaPct >= 0 ? "+" : ""}${detail.efDeltaPct}% vs 30d`
-                      : "m/min/bpm"}
+                    {heatAdjusted &&
+                    heatAdjusted.heatAdjustedEf !== null &&
+                    heatAdjusted.slowdownPct >= 0.5
+                      ? `${locale === "it" ? "Norm. Caldo" : "Heat-Adj EF"} ${heatAdjusted.heatAdjustedEf} (+${heatAdjusted.slowdownPct}%)`
+                      : detail.efDeltaPct !== null
+                        ? `${detail.efDeltaPct >= 0 ? "+" : ""}${detail.efDeltaPct}% vs 30d`
+                        : "m/min/bpm"}
                   </div>
                 </div>
 
@@ -769,6 +829,15 @@ export function RunningTabView({
                   dict={dict}
                 />
               )
+            )}
+
+            {/* 3c. Automatic Interval / Repeat Analysis */}
+            {intervalAnalysis && (
+              <RunIntervalsCard
+                analysis={intervalAnalysis}
+                locale={locale}
+                dict={dict}
+              />
             )}
 
             {/* 4. Proportional HR Zone Breakdown */}
