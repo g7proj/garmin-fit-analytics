@@ -74,10 +74,9 @@ describe("Overview Insights: Daily Action Brief & Body Composition", () => {
       { score: 82, band: "ready" },
       { acwr: 1.05 },
       makeWellness(),
-      { hydrationAlert: true, aggressiveDeficitAlert: true },
+      { aggressiveDeficitAlert: true },
     );
     expect(bodyCompFlagBrief.status).toBe("recover");
-    expect(bodyCompFlagBrief.reasons).toContain("hydration_low");
     expect(bodyCompFlagBrief.reasons).toContain("aggressive_deficit");
   });
 
@@ -95,7 +94,6 @@ describe("Overview Insights: Daily Action Brief & Body Composition", () => {
         body_fat_pct: idx === 13 ? 11.8 : null,
         lean_body_mass_kg: idx === 13 ? 62.0 : null,
         bone_mass_kg: idx === 13 ? 3.25 : null,
-        body_water_mass_kg: idx === 13 ? 44.4 : null,
         bmr_kcal: idx === 13 ? 1760 : null,
         active_kilocalories: 650,
       };
@@ -109,8 +107,6 @@ describe("Overview Insights: Daily Action Brief & Body Composition", () => {
     expect(summary.latestBodyFatPct).toBe(11.8);
     expect(summary.latestLeanMassKg).toBe(62.0);
     expect(summary.latestBoneMassKg).toBe(3.25);
-    expect(summary.latestWaterMassKg).toBe(44.4);
-    expect(summary.latestWaterPct).toBe(60.0);
     expect(summary.latestBmrKcal).toBe(1760);
     expect(summary.avgActiveKcal7d).toBe(650);
     expect(summary.points).toHaveLength(14);

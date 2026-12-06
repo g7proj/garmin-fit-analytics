@@ -117,7 +117,6 @@ export function buildSampleHybridWeek(): {
     body_fat_pct: 12.1,
     lean_body_mass_kg: 62.1,
     bone_mass_kg: 3.3,
-    body_water_mass_kg: 44.2,
     bmr_kcal: 1780,
     vo2max_running: 57.2,
     lactate_threshold_hr_bpm: i === 6 ? 171 : null,

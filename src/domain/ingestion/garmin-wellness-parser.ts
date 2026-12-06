@@ -495,10 +495,6 @@ function extractDailyBiometricPatchFromRecord(
   const rawBoneGrams = asNumber(uds["boneMass"]);
   const resolvedBoneMassKg =
     uds["boneMassKg"] ?? (rawBoneGrams !== null ? rawBoneGrams / 1000 : null);
-  const rawWaterPct = asNumber(uds["bodyWater"]);
-  const resolvedWaterMassKg =
-    uds["bodyWaterMassKg"] ??
-    (rawWaterPct !== null && bodyMassKg !== null ? (bodyMassKg * rawWaterPct) / 100 : null);
   const patch: Partial<ParsedDailyBiometricDto> & { calendar_date: string } = {
     calendar_date: rawDate,
     resting_hr_bpm: boundedInt(
@@ -556,7 +552,6 @@ function extractDailyBiometricPatchFromRecord(
     body_fat_pct: boundedFloat(pickField(uds, ["bodyFatPercentage", "bodyFat"]), 1, 75, 1),
     lean_body_mass_kg: boundedFloat(resolvedLeanMassKg, 10, 250),
     bone_mass_kg: boundedFloat(resolvedBoneMassKg, 0.5, 20),
-    body_water_mass_kg: boundedFloat(resolvedWaterMassKg, 5, 200),
     bmr_kcal: boundedInt(pickField(uds, ["bmrKcal", "basalMet"]), 500, 6000),
     vo2max_running: boundedFloat(pickField(uds, ["vo2MaxValue", "vo2Max"]), 10, 99, 1),
     lactate_threshold_hr_bpm: boundedInt(

@@ -107,7 +107,6 @@ export async function POST(request: Request): Promise<NextResponse> {
       body_fat_pct: entry.body_fat_pct,
       lean_body_mass_kg: entry.lean_body_mass_kg,
       bone_mass_kg: entry.bone_mass_kg,
-      body_water_mass_kg: entry.body_water_mass_kg,
       bmr_kcal: entry.bmr_kcal,
     }));
 
@@ -206,7 +205,6 @@ export async function POST(request: Request): Promise<NextResponse> {
         body_fat_pct: entry.body_fat_pct,
         lean_body_mass_kg: entry.lean_body_mass_kg,
         bone_mass_kg: entry.bone_mass_kg,
-        body_water_mass_kg: entry.body_water_mass_kg,
         bmr_kcal: entry.bmr_kcal,
       },
     );

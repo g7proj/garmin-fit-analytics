@@ -27,11 +27,9 @@ export type ActionBriefReasonCode =
   | "hrv_suppressed"
   | "sleep_debt_high"
   | "circadian_irregular"
-  | "hydration_low"
   | "aggressive_deficit";
 
 export interface DailyActionBriefBodyCompFlags {
-  readonly hydrationAlert?: boolean;
   readonly aggressiveDeficitAlert?: boolean;
 }
 
@@ -55,8 +53,6 @@ export interface BodyCompositionSummary {
   readonly latestBodyFatPct: number | null;
   readonly latestLeanMassKg: number | null;
   readonly latestBoneMassKg: number | null;
-  readonly latestWaterMassKg: number | null;
-  readonly latestWaterPct: number | null;
   readonly latestBmrKcal: number | null;
   readonly avgActiveKcal7d: number | null;
   readonly points: readonly BodyCompositionPoint[];
@@ -131,11 +127,6 @@ export function buildDailyActionBrief(
     recoverFlags += 1;
   }
 
-  if (bodyCompFlags?.hydrationAlert) {
-    reasons.push("hydration_low");
-    cautionFlags += 1;
-  }
-
   let status: ActionBriefStatus = "go";
   if (recoverFlags >= 1 || cautionFlags >= 3) {
     status = "recover";
@@ -187,19 +178,9 @@ export function buildBodyCompositionSummary(
   const latestBoneEntry = sortedDesc.find(
     (b) => b.bone_mass_kg !== null && b.bone_mass_kg !== undefined,
   );
-  const latestWaterEntry = sortedDesc.find(
-    (b) => b.body_water_mass_kg !== null && b.body_water_mass_kg !== undefined,
-  );
   const latestBmrEntry = sortedDesc.find(
     (b) => b.bmr_kcal !== null && b.bmr_kcal !== undefined,
   );
-  const latestWaterPct =
-    latestWaterEntry?.body_water_mass_kg !== null &&
-    latestWaterEntry?.body_water_mass_kg !== undefined &&
-    latestWaterEntry.body_mass_kg !== null &&
-    latestWaterEntry.body_mass_kg > 0
-      ? roundTo((latestWaterEntry.body_water_mass_kg / latestWaterEntry.body_mass_kg) * 100, 1)
-      : null;
 
   const activeKcals = sortedDesc
     .slice(0, 7)
@@ -225,8 +206,6 @@ export function buildBodyCompositionSummary(
     latestBodyFatPct: latestFatEntry?.body_fat_pct ?? null,
     latestLeanMassKg: latestLeanEntry?.lean_body_mass_kg ?? null,
     latestBoneMassKg: latestBoneEntry?.bone_mass_kg ?? null,
-    latestWaterMassKg: latestWaterEntry?.body_water_mass_kg ?? null,
-    latestWaterPct,
     latestBmrKcal: latestBmrEntry?.bmr_kcal ?? null,
     avgActiveKcal7d,
     points,

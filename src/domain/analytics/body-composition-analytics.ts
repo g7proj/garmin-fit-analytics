@@ -1,5 +1,5 @@
 /**
- * Pure Body Composition, Recomposition, Hydration, Energy Balance & Relative Performance Engine
+ * Pure Body Composition, Recomposition, Energy Balance & Relative Performance Engine
  * (Layer 2: Core Biometrics & Analytics Domain).
  */
 
@@ -21,18 +21,7 @@ export interface BodyCompositionSeriesPoint {
   readonly fat_mass_7d_kg: number | null;
   readonly lean_body_mass_kg: number | null;
   readonly lean_mass_7d_kg: number | null;
-  readonly body_water_mass_kg: number | null;
-  readonly body_water_pct: number | null;
   readonly bmr_kcal: number | null;
-}
-
-export interface HydrationStatusSummary {
-  readonly latestWaterKg: number | null;
-  readonly latestWaterPct: number | null;
-  readonly baseline14dWaterKg: number | null;
-  readonly deltaVsBaselinePct: number | null;
-  readonly recentMassDropKg: number | null;
-  readonly alert: boolean;
 }
 
 export interface EnergyBalanceSummary {
@@ -56,14 +45,12 @@ export interface BodyCompositionAnalyticsReport {
   readonly latestBodyFatPct: number | null;
   readonly leanDeltaKg: number | null;
   readonly fatDeltaKg: number | null;
-  readonly hydration: HydrationStatusSummary;
   readonly energyBalance: EnergyBalanceSummary;
 }
 
 export interface BodyCompositionAnalyticsOptions {
   readonly windowDays?: 30 | 90;
   readonly hrvDeltaVs30dPct?: number | null;
-  readonly rhrDeltaVs30dBpm?: number | null;
 }
 
 const MS_PER_DAY = 86_400_000;
@@ -99,14 +86,13 @@ function hasAnyBodyCompMetric(b: ParsedDailyBiometricDto): boolean {
     b.body_fat_pct !== null ||
     (b.lean_body_mass_kg ?? null) !== null ||
     (b.bone_mass_kg ?? null) !== null ||
-    (b.body_water_mass_kg ?? null) !== null ||
     (b.bmr_kcal ?? null) !== null
   );
 }
 
 /**
  * Computes smoothed EWMA weight trajectories, BIA-denoised lean/fat recomposition trends,
- * hydration/glycogen alerts, and estimated TDEE/energy balance over a 30d or 90d window.
+ * and estimated TDEE/energy balance over a 30d or 90d window.
  */
 export function buildBodyCompositionAnalytics(
   dailyBiometrics: readonly ParsedDailyBiometricDto[],
@@ -139,12 +125,6 @@ export function buildBodyCompositionAnalytics(
       Number.isFinite(row.lean_body_mass_kg)
         ? row.lean_body_mass_kg
         : null;
-    const waterMass =
-      row.body_water_mass_kg !== null &&
-      row.body_water_mass_kg !== undefined &&
-      Number.isFinite(row.body_water_mass_kg)
-        ? row.body_water_mass_kg
-        : null;
     const bmrKcal =
       row.bmr_kcal !== null && row.bmr_kcal !== undefined && Number.isFinite(row.bmr_kcal)
         ? row.bmr_kcal
@@ -172,11 +152,6 @@ export function buildBodyCompositionAnalytics(
       if (leanWindow.length > 7) leanWindow.shift();
     }
 
-    const waterPct =
-      waterMass !== null && mass !== null && mass > 0
-        ? roundTo((waterMass / mass) * 100, 1)
-        : null;
-
     if (!hasAnyBodyCompMetric(row)) {
       continue;
     }
@@ -191,8 +166,6 @@ export function buildBodyCompositionAnalytics(
       fat_mass_7d_kg: fatMassKg !== null ? meanOf(fatWindow, 2) : null,
       lean_body_mass_kg: leanMass,
       lean_mass_7d_kg: leanMass !== null ? meanOf(leanWindow, 2) : null,
-      body_water_mass_kg: waterMass,
-      body_water_pct: waterPct,
       bmr_kcal: bmrKcal,
     });
   }
@@ -246,45 +219,6 @@ export function buildBodyCompositionAnalytics(
         )
       : null;
 
-  const waterPoints = allPoints.filter(
-    (p): p is BodyCompositionSeriesPoint & { body_water_mass_kg: number } =>
-      p.body_water_mass_kg !== null,
-  );
-  const latestWaterPoint = waterPoints[waterPoints.length - 1] ?? null;
-  const priorWaterPoints = waterPoints.slice(0, -1).slice(-14);
-  const baseline14dWaterKg =
-    priorWaterPoints.length >= 3
-      ? meanOf(
-          priorWaterPoints.map((p) => p.body_water_mass_kg),
-          2,
-        )
-      : meanOf(
-          waterPoints.slice(-14).map((p) => p.body_water_mass_kg),
-          2,
-        );
-
-  const deltaVsBaselinePct =
-    latestWaterPoint && baseline14dWaterKg !== null && baseline14dWaterKg > 0
-      ? roundTo(
-          ((latestWaterPoint.body_water_mass_kg - baseline14dWaterKg) / baseline14dWaterKg) *
-            100,
-          2,
-        )
-      : null;
-
-  const priorEwmaEntry =
-    ewmaHistory.length >= 2 ? (ewmaHistory[ewmaHistory.length - 2] ?? null) : null;
-  const recentMassDropKg =
-    latestEwmaEntry && priorEwmaEntry
-      ? roundTo(latestEwmaEntry.mass - priorEwmaEntry.ewma7, 2)
-      : null;
-
-  const rhrElevated = (options.rhrDeltaVs30dBpm ?? 0) >= 3;
-  const hydrationAlert =
-    deltaVsBaselinePct !== null &&
-    deltaVsBaselinePct <= -1.5 &&
-    ((recentMassDropKg !== null && recentMassDropKg <= -0.6) || rhrElevated);
-
   const bmrValues = allPoints
     .map((p) => p.bmr_kcal)
     .filter((v): v is number => v !== null);
@@ -331,14 +265,6 @@ export function buildBodyCompositionAnalytics(
     latestBodyFatPct,
     leanDeltaKg,
     fatDeltaKg,
-    hydration: {
-      latestWaterKg: latestWaterPoint?.body_water_mass_kg ?? null,
-      latestWaterPct: latestWaterPoint?.body_water_pct ?? null,
-      baseline14dWaterKg,
-      deltaVsBaselinePct,
-      recentMassDropKg,
-      alert: hydrationAlert,
-    },
     energyBalance: {
       latestBmrKcal,
       avgActiveKcal7d,

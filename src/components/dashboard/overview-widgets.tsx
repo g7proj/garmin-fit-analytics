@@ -21,7 +21,6 @@ const REASON_COPY: Record<Locale, Record<ActionBriefReasonCode, string>> = {
     hrv_suppressed: "HRV suppressed (>12% below 30d baseline)",
     sleep_debt_high: "7d sleep debt > 3h: prioritize earlier bedtime",
     circadian_irregular: "Irregular sleep/wake schedule (>60m SD)",
-    hydration_low: "Body water dropped below 14d baseline: hydrate & refuel glycogen",
     aggressive_deficit: "Rapid weight drop (>1%/wk) with suppressed HRV: increase recovery fuel",
   },
   it: {
@@ -34,7 +33,6 @@ const REASON_COPY: Record<Locale, Record<ActionBriefReasonCode, string>> = {
     hrv_suppressed: "HRV soppressa (>12% sotto la baseline 30g)",
     sleep_debt_high: "Debito di sonno 7g > 3h: anticipa l'orario del sonno",
     circadian_irregular: "Orari sonno/sveglia irregolari (>60m DS)",
-    hydration_low: "Idratazione sotto baseline 14g: reintegra liquidi e carboidrati",
     aggressive_deficit: "Calo peso rapido (>1%/sett) con HRV bassa: aumenta apporto calorico",
   },
 };
@@ -178,7 +176,6 @@ export function BodyCompositionCard({
 }) {
   const hasExtended =
     summary.latestLeanMassKg !== null ||
-    summary.latestWaterMassKg !== null ||
     summary.latestBoneMassKg !== null ||
     summary.latestBmrKcal !== null;
 
@@ -260,11 +257,7 @@ export function BodyCompositionCard({
       </div>
 
       {hasExtended && (
-        <div
-          className={`mt-2 grid grid-cols-2 gap-2 text-xs ${
-            summary.latestWaterMassKg !== null ? "sm:grid-cols-4" : "sm:grid-cols-3"
-          }`}
-        >
+        <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
           <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
             <div className="text-[var(--text-muted)]">
               {locale === "it" ? "Massa Magra" : "Lean Mass"}
@@ -273,21 +266,6 @@ export function BodyCompositionCard({
               {summary.latestLeanMassKg !== null ? `${summary.latestLeanMassKg} kg` : "—"}
             </div>
           </div>
-          {summary.latestWaterMassKg !== null && (
-            <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
-              <div className="text-[var(--text-muted)]">
-                {locale === "it" ? "Acqua" : "Body Water"}
-              </div>
-              <div className="mt-0.5 text-sm font-bold tabular-nums text-[var(--text-primary)]">
-                {summary.latestWaterMassKg} kg
-                {summary.latestWaterPct !== null && (
-                  <span className="ml-1 text-xs font-medium text-[var(--text-muted)]">
-                    ({summary.latestWaterPct}%)
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
           <div className="rounded-md bg-[var(--bg-surface-muted)] p-2.5">
             <div className="text-[var(--text-muted)]">
               {locale === "it" ? "Massa Ossea" : "Bone Mass"}

@@ -29,7 +29,6 @@ describe("parseHealthConnectPayload", () => {
       body_fat_pct: 12.4,
       lean_body_mass_kg: null,
       bone_mass_kg: null,
-      body_water_mass_kg: null,
       bmr_kcal: null,
     });
   });
@@ -85,7 +84,6 @@ describe("parseHealthConnectPayload", () => {
         body_fat_pct: 12.2,
         lean_body_mass_kg: null,
         bone_mass_kg: null,
-        body_water_mass_kg: null,
         bmr_kcal: null,
       });
     }
@@ -204,7 +202,7 @@ describe("isHealthConnectTestPayload and HC Webhook v1.9.34 compatibility", () =
     expect(isHealthConnectTestPayload([])).toBe(false);
   });
 
-  it("decodes HC Webhook v1.9.34 real payload including lean mass, bone mass, water mass, and BMR", () => {
+  it("decodes HC Webhook v1.9.34 real payload including lean mass, bone mass, and BMR while ignoring unsupported water arrays", () => {
     const realV1934 = {
       timestamp: "2026-12-06T13:11:03.081034+01:00",
       app_version: "1.9.34",
@@ -229,7 +227,6 @@ describe("isHealthConnectTestPayload and HC Webhook v1.9.34 compatibility", () =
         body_fat_pct: 22.8,
         lean_body_mass_kg: 65.1,
         bone_mass_kg: 3.3,
-        body_water_mass_kg: 44.0,
         bmr_kcal: 1755,
       },
     ]);
@@ -238,7 +235,6 @@ describe("isHealthConnectTestPayload and HC Webhook v1.9.34 compatibility", () =
       data: {
         leanBodyMass: [{ mass: { inKilograms: 62.5 }, time: "2026-12-06T06:30:00Z" }],
         boneMass: [{ mass: { inGrams: 3150 }, time: "2026-12-06T06:30:00Z" }],
-        bodyWaterMass: [{ mass: { inPounds: 97.0 }, time: "2026-12-06T06:30:00Z" }],
         basalMetabolicRate: [
           { basalMetabolicRate: { inKilocaloriesPerDay: 1810 }, time: "2026-12-06T06:30:00Z" },
         ],
@@ -249,7 +245,6 @@ describe("isHealthConnectTestPayload and HC Webhook v1.9.34 compatibility", () =
     expect(directSdkRes.entries[0]).toMatchObject({
       lean_body_mass_kg: 62.5,
       bone_mass_kg: 3.15,
-      body_water_mass_kg: 44.0,
       bmr_kcal: 1810,
     });
   });

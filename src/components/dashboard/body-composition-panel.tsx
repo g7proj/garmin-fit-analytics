@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Droplets, Flame, Scale } from "lucide-react";
+import { AlertTriangle, Flame, Scale } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import type { Locale, UiDictionary } from "@/components/ui/i18n";
 import { MetricTooltip } from "@/components/ui/metric-tooltip";
@@ -354,142 +354,6 @@ function RecompositionChart({
   );
 }
 
-function HydrationChart({
-  points,
-  baselineWaterKg,
-  locale,
-}: {
-  readonly points: readonly BodyCompositionSeriesPoint[];
-  readonly baselineWaterKg: number | null;
-  readonly locale: Locale;
-}) {
-  const isIt = locale === "it";
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-
-  const valid = points.filter(
-    (p): p is BodyCompositionSeriesPoint & { body_water_mass_kg: number } =>
-      p.body_water_mass_kg !== null,
-  );
-
-  if (valid.length === 0) {
-    return (
-      <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-        <div className="text-xs font-medium text-[var(--text-secondary)]">
-          {isIt ? "Idratazione (Acqua)" : "Body Water Hydration"}
-        </div>
-        <p className="mt-4 text-xs text-[var(--text-muted)]">
-          {isIt ? "Nessun dato acqua nella finestra." : "No body water samples in window."}
-        </p>
-      </article>
-    );
-  }
-
-  const values = valid.map((p) => p.body_water_mass_kg);
-  const minVal =
-    baselineWaterKg !== null ? Math.min(...values, baselineWaterKg) : Math.min(...values);
-  const maxVal =
-    baselineWaterKg !== null ? Math.max(...values, baselineWaterKg) : Math.max(...values);
-  const span = Math.max(0.4, maxVal - minVal);
-  const width = 280;
-  const height = 84;
-  const padX = 8;
-  const padY = 10;
-
-  const toX = (idx: number) =>
-    valid.length <= 1 ? width / 2 : padX + (idx / (valid.length - 1)) * (width - padX * 2);
-  const toY = (val: number) =>
-    height - padY - ((val - minVal) / span) * (height - padY * 2);
-
-  const coords = valid.map((p, idx) => ({
-    x: toX(idx),
-    y: toY(p.body_water_mass_kg),
-    point: p,
-  }));
-
-  const pathD = coords
-    .map((c, i) => `${i === 0 ? "M" : "L"} ${c.x.toFixed(1)},${c.y.toFixed(1)}`)
-    .join(" ");
-
-  const baselineY = baselineWaterKg !== null ? toY(baselineWaterKg) : null;
-  const active =
-    hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < coords.length
-      ? coords[hoveredIdx]
-      : coords[coords.length - 1];
-
-  return (
-    <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-[var(--text-secondary)]">
-          {isIt ? "Acqua Corporea" : "Body Water"}
-        </span>
-        {active && (
-          <span className="text-xs font-semibold tabular-nums text-[var(--text-primary)]">
-            <span className="mr-1.5 text-[11px] font-normal text-[var(--text-muted)]">
-              {active.point.calendar_date.slice(5)}
-            </span>
-            {active.point.body_water_mass_kg} kg
-            {active.point.body_water_pct !== null ? ` (${active.point.body_water_pct}%)` : ""}
-          </span>
-        )}
-      </div>
-
-      <svg
-        ref={svgRef}
-        viewBox={`0 0 ${width} ${height}`}
-        className="mt-2 h-24 w-full touch-none select-none overflow-visible"
-        role="img"
-        aria-label={isIt ? "Andamento acqua corporea" : "Body water trend"}
-        onPointerMove={(e) => {
-          const vx = resolveSvgX(svgRef.current, e.clientX, e.clientY, width);
-          if (vx !== null && coords.length > 0) setHoveredIdx(findNearestIndex(coords, vx));
-        }}
-        onPointerLeave={() => setHoveredIdx(null)}
-      >
-        {baselineY !== null && (
-          <line
-            x1={padX}
-            x2={width - padX}
-            y1={baselineY}
-            y2={baselineY}
-            stroke="#94a3b8"
-            strokeWidth="1.2"
-            strokeDasharray="3 3"
-          />
-        )}
-        <path
-          d={pathD}
-          fill="none"
-          stroke="#0ea5e9"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        {coords.map((c, idx) => (
-          <circle
-            key={c.point.calendar_date}
-            cx={c.x}
-            cy={c.y}
-            r={hoveredIdx === idx ? 3.5 : 2}
-            fill="#0ea5e9"
-          />
-        ))}
-      </svg>
-
-      <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--text-muted)] tabular-nums">
-        <span>
-          {valid[0]?.calendar_date.slice(5)} → {valid[valid.length - 1]?.calendar_date.slice(5)}
-        </span>
-        {baselineWaterKg !== null && (
-          <span>
-            {isIt ? "Baseline 14g:" : "14d Base:"} {baselineWaterKg} kg
-          </span>
-        )}
-      </div>
-    </article>
-  );
-}
-
 function BodyFatPctChart({
   points,
   locale,
@@ -638,17 +502,16 @@ export function BodyCompositionPanel({
       buildBodyCompositionAnalytics(dailyBiometrics, {
         windowDays,
         hrvDeltaVs30dPct: wellnessKpis.hrv_delta_vs_30d_pct,
-        rhrDeltaVs30dBpm: wellnessKpis.rhr_delta_vs_30d_bpm,
       }),
-    [dailyBiometrics, windowDays, wellnessKpis.hrv_delta_vs_30d_pct, wellnessKpis.rhr_delta_vs_30d_bpm],
+    [dailyBiometrics, windowDays, wellnessKpis.hrv_delta_vs_30d_pct],
   );
 
   if (report.points.length === 0) {
     return (
       <article className="rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 text-sm text-[var(--text-muted)]">
         {isIt
-          ? "Nessuna misura di composizione corporea disponibile. Sincronizza tramite Health Connect Webhook o Garmin Connect per sbloccare EWMA peso, ricomposizione, idratazione e stima TDEE."
-          : "No body composition measurements yet. Sync via Health Connect Webhook or Garmin Connect to unlock weight EWMA, recomposition, hydration, and TDEE analytics."}
+          ? "Nessuna misura di composizione corporea disponibile. Sincronizza tramite Health Connect Webhook o Garmin Connect per sbloccare EWMA peso, ricomposizione e stima TDEE."
+          : "No body composition measurements yet. Sync via Health Connect Webhook or Garmin Connect to unlock weight EWMA, recomposition, and TDEE analytics."}
       </article>
     );
   }
@@ -679,20 +542,6 @@ export function BodyCompositionPanel({
           ))}
         </div>
       </div>
-
-      {report.hydration.alert && (
-        <div
-          role="status"
-          className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200"
-        >
-          <Droplets className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            {isIt
-              ? `Segnale idratazione / glicogeno: acqua corporea ${report.hydration.deltaVsBaselinePct}% sotto baseline 14g (${report.hydration.latestWaterKg} kg vs ${report.hydration.baseline14dWaterKg} kg). Privilegia reidratazione e carboidrati prima della prossima qualità.`
-              : `Hydration / glycogen flag: body water ${report.hydration.deltaVsBaselinePct}% vs 14d baseline (${report.hydration.latestWaterKg} kg vs ${report.hydration.baseline14dWaterKg} kg). Prioritize fluids & carbs before key sessions.`}
-          </span>
-        </div>
-      )}
 
       {report.energyBalance.aggressiveDeficitAlert && (
         <div
@@ -770,37 +619,19 @@ export function BodyCompositionPanel({
           </div>
         </article>
 
-        {report.hydration.latestWaterKg !== null ? (
-          <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-            <div className="text-[11px] font-medium text-[var(--text-muted)]">
-              {isIt ? "Idratazione" : "Hydration"}
-            </div>
-            <div className="mt-1 text-lg font-bold tabular-nums text-[var(--text-primary)]">
-              {report.hydration.latestWaterKg} kg
-            </div>
-            <div className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
-              {report.hydration.deltaVsBaselinePct !== null
-                ? `${report.hydration.deltaVsBaselinePct >= 0 ? "+" : ""}${report.hydration.deltaVsBaselinePct}% vs 14g`
-                : report.hydration.latestWaterPct !== null
-                  ? `${report.hydration.latestWaterPct}%`
-                  : "—"}
-            </div>
-          </article>
-        ) : (
-          <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-            <div className="text-[11px] font-medium text-[var(--text-muted)]">
-              {isIt ? "Massa Ossea" : "Bone Mass"}
-            </div>
-            <div className="mt-1 text-lg font-bold tabular-nums text-[var(--text-primary)]">
-              {report.latestBoneMassKg !== null ? `${report.latestBoneMassKg} kg` : "—"}
-            </div>
-            <div className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
-              {report.latestBodyFatPct !== null
-                ? `${isIt ? "% Grasso:" : "Body Fat:"} ${report.latestBodyFatPct}%`
-                : "—"}
-            </div>
-          </article>
-        )}
+        <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+          <div className="text-[11px] font-medium text-[var(--text-muted)]">
+            {isIt ? "Massa Ossea" : "Bone Mass"}
+          </div>
+          <div className="mt-1 text-lg font-bold tabular-nums text-[var(--text-primary)]">
+            {report.latestBoneMassKg !== null ? `${report.latestBoneMassKg} kg` : "—"}
+          </div>
+          <div className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
+            {report.latestBodyFatPct !== null
+              ? `${isIt ? "% Grasso:" : "Body Fat:"} ${report.latestBodyFatPct}%`
+              : "—"}
+          </div>
+        </article>
 
         <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
           <div className="flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)]">
@@ -828,15 +659,7 @@ export function BodyCompositionPanel({
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         <WeightEwmaChart points={report.points} locale={locale} />
         <RecompositionChart points={report.points} locale={locale} />
-        {report.points.some((p) => p.body_water_mass_kg !== null) ? (
-          <HydrationChart
-            points={report.points}
-            baselineWaterKg={report.hydration.baseline14dWaterKg}
-            locale={locale}
-          />
-        ) : (
-          <BodyFatPctChart points={report.points} locale={locale} />
-        )}
+        <BodyFatPctChart points={report.points} locale={locale} />
       </div>
     </div>
   );

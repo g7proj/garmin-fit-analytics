@@ -449,13 +449,8 @@ export function TelemetryInspector() {
       buildBodyCompositionAnalytics(data.dailyBiometrics, {
         windowDays: 30,
         hrvDeltaVs30dPct: wellnessKpis7d.hrv_delta_vs_30d_pct,
-        rhrDeltaVs30dBpm: wellnessKpis7d.rhr_delta_vs_30d_bpm,
       }),
-    [
-      data.dailyBiometrics,
-      wellnessKpis7d.hrv_delta_vs_30d_pct,
-      wellnessKpis7d.rhr_delta_vs_30d_bpm,
-    ],
+    [data.dailyBiometrics, wellnessKpis7d.hrv_delta_vs_30d_pct],
   );
   const dailyActionBrief = useMemo(
     () =>
@@ -464,7 +459,6 @@ export function TelemetryInspector() {
         hybridSnapshot.acwrHybrid,
         wellnessKpis7d,
         {
-          hydrationAlert: bodyCompAnalytics30d.hydration.alert,
           aggressiveDeficitAlert: bodyCompAnalytics30d.energyBalance.aggressiveDeficitAlert,
         },
       ),
@@ -472,7 +466,6 @@ export function TelemetryInspector() {
       hybridSnapshot.readiness,
       hybridSnapshot.acwrHybrid,
       wellnessKpis7d,
-      bodyCompAnalytics30d.hydration.alert,
       bodyCompAnalytics30d.energyBalance.aggressiveDeficitAlert,
     ],
   );

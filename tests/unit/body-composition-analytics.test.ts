@@ -62,7 +62,6 @@ describe("body-composition-analytics", () => {
     const empty = buildBodyCompositionAnalytics([]);
     expect(empty.points).toEqual([]);
     expect(empty.latestEwma7dKg).toBeNull();
-    expect(empty.hydration.alert).toBe(false);
     expect(empty.energyBalance.aggressiveDeficitAlert).toBe(false);
 
     // 16 days with rapid weight drop (> 1%/wk) and steady lean mass + dropping fat mass
@@ -76,7 +75,6 @@ describe("body-composition-analytics", () => {
         body_fat_pct: Math.round(fatPct * 10) / 10,
         lean_body_mass_kg: 66.2,
         bone_mass_kg: 3.4,
-        body_water_mass_kg: idx === 15 ? 43.2 : 44.5, // -2.9% drop on day 16
         bmr_kcal: 1820,
         active_kilocalories: 680,
       };
@@ -85,7 +83,6 @@ describe("body-composition-analytics", () => {
     const report = buildBodyCompositionAnalytics(bios, {
       windowDays: 30,
       hrvDeltaVs30dPct: -15,
-      rhrDeltaVs30dBpm: 4,
     });
 
     expect(report.points).toHaveLength(16);
@@ -103,23 +100,19 @@ describe("body-composition-analytics", () => {
     expect(report.energyBalance.weeklyMassRatePct).toBeLessThan(-1.0);
     expect(report.energyBalance.impliedDailyBalanceKcal).toBeLessThan(-800);
     expect(report.energyBalance.aggressiveDeficitAlert).toBe(true);
-    expect(report.hydration.alert).toBe(true);
-    expect(report.hydration.deltaVsBaselinePct).toBeLessThan(-1.5);
   });
 
-  it("suppresses hydration alert when water drop is mild and slices 30d window cleanly", () => {
+  it("suppresses aggressive deficit alert on stable mass and slices 30d window cleanly", () => {
     const bios = Array.from({ length: 45 }, (_, idx) => {
       const date = new Date(Date.UTC(2026, 9, 1 + idx)).toISOString().slice(0, 10);
       return {
         ...createEmptyDailyBiometricDto(date),
         body_mass_kg: 80.0,
-        body_water_mass_kg: 44.0,
       };
     });
 
     const report = buildBodyCompositionAnalytics(bios, { windowDays: 30 });
     expect(report.points).toHaveLength(30);
-    expect(report.hydration.alert).toBe(false);
     expect(report.energyBalance.aggressiveDeficitAlert).toBe(false);
   });
 

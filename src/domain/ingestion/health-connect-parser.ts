@@ -18,7 +18,6 @@ export interface HealthConnectMeasurementEntry {
   readonly body_fat_pct: number | null;
   readonly lean_body_mass_kg: number | null;
   readonly bone_mass_kg: number | null;
-  readonly body_water_mass_kg: number | null;
   readonly bmr_kcal: number | null;
 }
 
@@ -39,7 +38,6 @@ type MeasurementMode =
   | "body_fat"
   | "lean_body_mass"
   | "bone_mass"
-  | "body_water_mass"
   | "bmr";
 
 function asRecord(val: unknown): Record<string, unknown> | null {
@@ -215,7 +213,6 @@ function extractEntryFromRecord(
   let fatPct: number | null = null;
   let leanMassKg: number | null = null;
   let boneMassKg: number | null = null;
-  let waterMassKg: number | null = null;
   let bmrKcal: number | null = null;
 
   if (mode === "weight") {
@@ -230,10 +227,6 @@ function extractEntryFromRecord(
     boneMassKg =
       boundRange(pickFirstNumber(obj, ["bone_mass_kg", "boneMassKg"]), 0.5, 20, 2) ??
       extractNestedMassKg(obj, "mass", 0.5, 20);
-  } else if (mode === "body_water_mass") {
-    waterMassKg =
-      boundRange(pickFirstNumber(obj, ["body_water_mass_kg", "bodyWaterMassKg"]), 5, 200, 2) ??
-      extractNestedMassKg(obj, "mass", 5, 200);
   } else if (mode === "bmr") {
     bmrKcal = extractBmrKcal(obj, true);
   } else {
@@ -251,12 +244,6 @@ function extractEntryFromRecord(
       20,
       2,
     );
-    waterMassKg = boundRange(
-      pickFirstNumber(obj, ["body_water_mass_kg", "bodyWaterMassKg"]),
-      5,
-      200,
-      2,
-    );
     bmrKcal = extractBmrKcal(obj, false);
   }
 
@@ -265,7 +252,6 @@ function extractEntryFromRecord(
     fatPct === null &&
     leanMassKg === null &&
     boneMassKg === null &&
-    waterMassKg === null &&
     bmrKcal === null
   ) {
     return null;
@@ -278,7 +264,6 @@ function extractEntryFromRecord(
     body_fat_pct: fatPct,
     lean_body_mass_kg: leanMassKg,
     bone_mass_kg: boneMassKg,
-    body_water_mass_kg: waterMassKg,
     bmr_kcal: bmrKcal,
   };
 }
@@ -295,7 +280,6 @@ const ARRAY_MODE_MAP: readonly { keys: readonly string[]; mode: MeasurementMode 
   { keys: ["body_fat", "bodyFat", "body_fat_percentage"], mode: "body_fat" },
   { keys: ["lean_body_mass", "leanBodyMass"], mode: "lean_body_mass" },
   { keys: ["bone_mass", "boneMass"], mode: "bone_mass" },
-  { keys: ["body_water_mass", "bodyWaterMass"], mode: "body_water_mass" },
   { keys: ["basal_metabolic_rate", "basalMetabolicRate", "bmr"], mode: "bmr" },
 ];
 
@@ -359,7 +343,6 @@ function mergeMeasurementEntries(
     body_fat_pct: primary.body_fat_pct ?? secondary.body_fat_pct,
     lean_body_mass_kg: primary.lean_body_mass_kg ?? secondary.lean_body_mass_kg,
     bone_mass_kg: primary.bone_mass_kg ?? secondary.bone_mass_kg,
-    body_water_mass_kg: primary.body_water_mass_kg ?? secondary.body_water_mass_kg,
     bmr_kcal: primary.bmr_kcal ?? secondary.bmr_kcal,
   };
 }

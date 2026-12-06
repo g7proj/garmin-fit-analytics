@@ -147,7 +147,6 @@ class TestGarminBodyCompositionSync(unittest.TestCase):
                     "body_fat_pct": 12.0,
                     "lean_body_mass_kg": 61.8,
                     "bone_mass_kg": 3.25,
-                    "body_water_mass_kg": 44.4,
                     "bmr_kcal": 1755,
                 },
                 {"calendar_date": "2026-12-06", "body_mass_kg": 10.0},  # implausible ignored
@@ -168,7 +167,6 @@ class TestGarminBodyCompositionSync(unittest.TestCase):
                     "body_fat_pct": None,
                     "lean_body_mass_kg": None,
                     "bone_mass_kg": None,
-                    "body_water_mass_kg": None,
                     "bmr_kcal": None,
                 },
                 {
@@ -177,7 +175,6 @@ class TestGarminBodyCompositionSync(unittest.TestCase):
                     "body_fat_pct": 12.0,
                     "lean_body_mass_kg": 61.8,
                     "bone_mass_kg": 3.25,
-                    "body_water_mass_kg": 44.4,
                     "bmr_kcal": 1755,
                 },
             ],
@@ -192,7 +189,6 @@ class TestGarminBodyCompositionSync(unittest.TestCase):
                     "bodyFat": 22.8,
                     "muscleMass": 65100.0,
                     "boneMass": 3300.0,
-                    "bodyWater": 52.2,
                     "basalMet": 1755,
                     "timestampGMT": 9000,
                 }
@@ -206,7 +202,6 @@ class TestGarminBodyCompositionSync(unittest.TestCase):
                 "bodyFatPercentage": 22.8,
                 "leanBodyMassKg": 65.1,
                 "boneMassKg": 3.3,
-                "bodyWater": 52.2,
                 "bmrKcal": 1755.0,
             },
         )

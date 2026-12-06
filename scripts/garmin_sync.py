@@ -306,7 +306,6 @@ def _extract_daily_body_composition_map(
         "bodyFatPercentage",
         "leanBodyMassKg",
         "boneMassKg",
-        "bodyWater",
         "bmrKcal",
     )
     for entry in candidates:
@@ -319,12 +318,6 @@ def _extract_daily_body_composition_map(
         bf_pct = _extract_body_fat_pct(entry)
         lean_kg = _extract_optional_mass_kg(entry, ("muscleMass", "leanBodyMassKg"), 10.0, 250.0)
         bone_kg = _extract_optional_mass_kg(entry, ("boneMass", "boneMassKg"), 0.5, 20.0)
-        water_raw = entry.get("bodyWater")
-        water_pct = (
-            round(float(water_raw), 1)
-            if _is_real_number(water_raw) and 1.0 <= float(water_raw) <= 90.0
-            else None
-        )
         bmr_raw = entry.get("basalMet")
         bmr_kcal = (
             round(float(bmr_raw))
@@ -344,8 +337,6 @@ def _extract_daily_body_composition_map(
             metrics["leanBodyMassKg"] = lean_kg
         if bone_kg is not None:
             metrics["boneMassKg"] = bone_kg
-        if water_pct is not None:
-            metrics["bodyWater"] = water_pct
         if bmr_kcal is not None:
             metrics["bmrKcal"] = float(bmr_kcal)
 
@@ -409,12 +400,6 @@ def _select_app_weights_to_push(
             if _is_real_number(raw_bone) and 0.5 <= float(raw_bone) <= 20.0
             else None
         )
-        raw_water = row.get("body_water_mass_kg")
-        water_kg = (
-            round(float(raw_water), 2)
-            if _is_real_number(raw_water) and 5.0 <= float(raw_water) <= 200.0
-            else None
-        )
         raw_bmr = row.get("bmr_kcal")
         bmr_kcal = (
             int(round(float(raw_bmr)))
@@ -428,7 +413,6 @@ def _select_app_weights_to_push(
             "body_fat_pct": fat_pct,
             "lean_body_mass_kg": lean_kg,
             "bone_mass_kg": bone_kg,
-            "body_water_mass_kg": water_kg,
             "bmr_kcal": bmr_kcal,
         }
 
@@ -516,7 +500,7 @@ def _enrich_daily_record(
             and "weightKg" not in record
         ):
             record["weightGrams"] = body_comp_day["weightGrams"]
-        for key in ("bodyFatPercentage", "leanBodyMassKg", "boneMassKg", "bodyWater", "bmrKcal"):
+        for key in ("bodyFatPercentage", "leanBodyMassKg", "boneMassKg", "bmrKcal"):
             if key in body_comp_day and key not in record:
                 record[key] = int(round(body_comp_day[key])) if key == "bmrKcal" else body_comp_day[key]
 
@@ -784,17 +768,10 @@ def cmd_sync(args: argparse.Namespace) -> int:
                         body_fat_pct = item["body_fat_pct"]
                         lean_kg = item["lean_body_mass_kg"]
                         bone_kg = item["bone_mass_kg"]
-                        water_kg = item["body_water_mass_kg"]
                         bmr_kcal = item["bmr_kcal"]
-                        water_pct = (
-                            round((float(water_kg) / weight_kg) * 100.0, 1)
-                            if water_kg is not None
-                            and 1.0 <= (float(water_kg) / weight_kg) * 100.0 <= 90.0
-                            else None
-                        )
                         has_extended = any(
                             v is not None
-                            for v in (body_fat_pct, lean_kg, bone_kg, water_pct, bmr_kcal)
+                            for v in (body_fat_pct, lean_kg, bone_kg, bmr_kcal)
                         )
                         ts_iso = f"{day_str}T08:00:00"
                         pushed = False
@@ -804,7 +781,6 @@ def cmd_sync(args: argparse.Namespace) -> int:
                                     timestamp=ts_iso,
                                     weight=weight_kg,
                                     percent_fat=body_fat_pct,
-                                    percent_hydration=water_pct,
                                     bone_mass=bone_kg,
                                     muscle_mass=lean_kg,
                                     basal_met=bmr_kcal,

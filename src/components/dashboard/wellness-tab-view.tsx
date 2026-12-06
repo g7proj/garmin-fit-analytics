@@ -468,21 +468,16 @@ export function WellnessTabView({
             selectedBiometric.garmin_5k_pred_sec !== null ||
             selectedBiometric.lean_body_mass_kg !== null ||
             selectedBiometric.bone_mass_kg !== null ||
-            selectedBiometric.body_water_mass_kg !== null ||
             selectedBiometric.bmr_kcal !== null) && (
             <div className="flex flex-wrap gap-2 border-t border-[var(--border-subtle)] pt-2 text-[11px] tabular-nums text-[var(--text-muted)]">
               {(selectedBiometric.lean_body_mass_kg !== null ||
                 selectedBiometric.bone_mass_kg !== null ||
-                selectedBiometric.body_water_mass_kg !== null ||
                 selectedBiometric.bmr_kcal !== null) && (
                 <span className="rounded bg-[var(--bg-surface-muted)] px-2 py-1 text-[var(--text-secondary)]">
                   {locale === "it" ? "Composizione" : "Body Comp"}:{" "}
                   {[
                     selectedBiometric.lean_body_mass_kg !== null
                       ? `${locale === "it" ? "Magra" : "Lean"} ${selectedBiometric.lean_body_mass_kg} kg`
-                      : null,
-                    selectedBiometric.body_water_mass_kg !== null
-                      ? `${locale === "it" ? "Acqua" : "Water"} ${selectedBiometric.body_water_mass_kg} kg`
                       : null,
                     selectedBiometric.bone_mass_kg !== null
                       ? `${locale === "it" ? "Ossea" : "Bone"} ${selectedBiometric.bone_mass_kg} kg`

@@ -56,7 +56,7 @@
      - Resumes `garth` session from local token directory or `GARTH_TOKENS_B64` environment variable.
      - Fetches recent activities (e.g., last `7–14` days) and downloads original `.zip`/`.fit` payloads.
      - Fetches rolling `3–7` day wellness/biometrics JSON (`UDS` daily summary, `sleep`, and `hrv` when available) plus daily body weight and body composition (`get_body_composition` / `get_weigh_ins`) to capture delayed watch sync updates and third-party smart scales bridged into Garmin Connect.
-     - Optionally pushes app-only body composition entries (weight, body fat %, lean mass, bone mass, hydration %, and BMR ingested from Android Health Connect via `POST /api/v1/ingest/health-connect`) back to Garmin Connect when not already present on Garmin for that date (can be disabled with `--no-push-weight-to-garmin`).
+     - Optionally pushes app-only body composition entries (weight, body fat %, lean mass, bone mass, and BMR ingested from Android Health Connect via `POST /api/v1/ingest/health-connect`) back to Garmin Connect when not already present on Garmin for that date (can be disabled with `--no-push-weight-to-garmin`).
      - Authenticates against `APP_BASE_URL` via `POST /api/v1/auth/login` (strictly user-scoped, no `service_role`).
      - Computes SHA-256 hashes and queries `POST /api/v1/ingest/preflight` to skip already-ingested files.
      - Uploads only new workouts to `POST /api/v1/ingest/workout` and updated biometrics to `POST /api/v1/ingest/biometrics` in `< 4 MB` batches.
