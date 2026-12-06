@@ -9,6 +9,8 @@ import {
 } from "@/components/dashboard/overview-widgets";
 import { RunningInsightsCards } from "@/components/dashboard/running-insights-cards";
 import type { RunningWorkoutItem } from "@/components/dashboard/running-tab-view";
+import { TrainingGoalCard } from "@/components/dashboard/training-goal-card";
+import { WeeklyReviewPanel } from "@/components/dashboard/weekly-review-panel";
 import {
   type ProfileDefaults,
   ZoneCalibrationCard,
@@ -25,6 +27,11 @@ import type {
   buildRunningBenchmarks,
   buildWeeklyRunningSummary,
 } from "@/domain/analytics/running-insights";
+import type {
+  ActiveGoalEvaluation,
+  TrainingGoalDto,
+  WeeklyReviewSummary,
+} from "@/domain/analytics/weekly-review-goals";
 import type { buildHrZoneCalibration } from "@/domain/analytics/zone-calibration";
 import type {
   ParsedDailyBiometricDto,
@@ -53,6 +60,10 @@ interface TodayTabViewProps {
   readonly racePredictions: ReturnType<typeof predictRaceTimes> | null;
   readonly latestBioWithGarminPreds: ParsedDailyBiometricDto | null;
   readonly bodyComposition: ReturnType<typeof buildBodyCompositionSummary>;
+  readonly weeklyReviews: readonly WeeklyReviewSummary[];
+  readonly trainingGoals: readonly TrainingGoalDto[];
+  readonly activeGoalEvaluation: ActiveGoalEvaluation | null;
+  readonly onGoalsChanged: (nextGoals: TrainingGoalDto[]) => void;
   readonly onOpenComposition?: (() => void) | undefined;
   readonly locale: Locale;
   readonly dict: UiDictionary;
@@ -79,6 +90,10 @@ export function TodayTabView({
   racePredictions,
   latestBioWithGarminPreds,
   bodyComposition,
+  weeklyReviews,
+  trainingGoals,
+  activeGoalEvaluation,
+  onGoalsChanged,
   onOpenComposition,
   locale,
   dict,
@@ -237,6 +252,17 @@ export function TodayTabView({
           </article>
         )}
       </div>
+
+      <TrainingGoalCard
+        evaluation={activeGoalEvaluation}
+        goals={trainingGoals}
+        isAuthenticatedDb={isAuthenticatedDb}
+        onGoalsChanged={onGoalsChanged}
+        locale={locale}
+        dict={dict}
+      />
+
+      <WeeklyReviewPanel reviews={weeklyReviews} locale={locale} dict={dict} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">

@@ -11,6 +11,7 @@ export async function GET(): Promise<NextResponse> {
         workouts: [],
         sleepRecords: [],
         dailyBiometrics: [],
+        trainingGoals: [],
       },
       { status: 200 },
     );
@@ -29,6 +30,7 @@ export async function GET(): Promise<NextResponse> {
         workouts: [],
         sleepRecords: [],
         dailyBiometrics: [],
+        trainingGoals: [],
       },
       { status: 200 },
     );
@@ -40,6 +42,7 @@ export async function GET(): Promise<NextResponse> {
     { data: sets },
     { data: sleepRecords, error: sleepErr },
     { data: dailyBiometrics, error: bioErr },
+    { data: trainingGoals },
   ] = await Promise.all([
     supabase
       .from("workouts")
@@ -58,6 +61,11 @@ export async function GET(): Promise<NextResponse> {
       .select("*")
       .order("calendar_date", { ascending: false })
       .limit(180),
+    supabase
+      .from("training_goals")
+      .select("*")
+      .order("target_date", { ascending: true })
+      .limit(20),
   ]);
 
   if (workoutsErr || sleepErr || bioErr) {
@@ -101,6 +109,7 @@ export async function GET(): Promise<NextResponse> {
       workouts: hydratedWorkouts,
       sleepRecords: sleepRecords ?? [],
       dailyBiometrics: dailyBiometrics ?? [],
+      trainingGoals: trainingGoals ?? [],
     },
     { status: 200 },
   );

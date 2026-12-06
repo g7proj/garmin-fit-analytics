@@ -27,10 +27,12 @@ export type ActionBriefReasonCode =
   | "hrv_suppressed"
   | "sleep_debt_high"
   | "circadian_irregular"
-  | "aggressive_deficit";
+  | "aggressive_deficit"
+  | "goal_taper_protect";
 
 export interface DailyActionBriefBodyCompFlags {
   readonly aggressiveDeficitAlert?: boolean;
+  readonly goalTaperActive?: boolean;
 }
 
 export interface DailyActionBrief {
@@ -125,6 +127,10 @@ export function buildDailyActionBrief(
   if (bodyCompFlags?.aggressiveDeficitAlert) {
     reasons.push("aggressive_deficit");
     recoverFlags += 1;
+  }
+
+  if (bodyCompFlags?.goalTaperActive) {
+    reasons.push("goal_taper_protect");
   }
 
   let status: ActionBriefStatus = "go";

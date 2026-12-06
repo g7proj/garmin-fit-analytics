@@ -22,6 +22,7 @@ const REASON_COPY: Record<Locale, Record<ActionBriefReasonCode, string>> = {
     sleep_debt_high: "7d sleep debt > 3h: prioritize earlier bedtime",
     circadian_irregular: "Irregular sleep/wake schedule (>60m SD)",
     aggressive_deficit: "Rapid weight drop (>1%/wk) with suppressed HRV: increase recovery fuel",
+    goal_taper_protect: "Goal taper window (<=14d): trim heavy leg lifting volume to preserve race freshness",
   },
   it: {
     readiness_optimal: "Prontezza ottimale: via libera a lavori di soglia o qualità",
@@ -34,6 +35,7 @@ const REASON_COPY: Record<Locale, Record<ActionBriefReasonCode, string>> = {
     sleep_debt_high: "Debito di sonno 7g > 3h: anticipa l'orario del sonno",
     circadian_irregular: "Orari sonno/sveglia irregolari (>60m DS)",
     aggressive_deficit: "Calo peso rapido (>1%/sett) con HRV bassa: aumenta apporto calorico",
+    goal_taper_protect: "Fase di scarico pre-gara (<=14g): riduci il volume pesi gambe per arrivare brillante al test",
   },
 };
 

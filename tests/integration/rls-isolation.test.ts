@@ -16,6 +16,7 @@ const EXPECTED_PUBLIC_TABLES = [
   "sleep_streams",
   "strength_sets",
   "tenant_profiles",
+  "training_goals",
   "workout_laps",
   "workout_streams",
   "workouts",
@@ -461,6 +462,47 @@ describe("PostgreSQL Multi-Tenant Row-Level Security (RLS) Isolation Suite", () 
       authorized: false,
       upserted: 0,
     });
+  });
+
+  it("isolates training_goals strictly per tenant under RLS", async () => {
+    const insertA = await runAsAuthenticatedTenant<{ id: string }>(
+      TENANT_A_ID,
+      `INSERT INTO public.training_goals (user_id, title, plan_source, goal_type, distance_m, target_time_sec, target_date)
+       VALUES ($1, '10K Kiprun Target', 'kiprun', 'race', 10000, 2700, '2026-12-20')
+       RETURNING id;`,
+      [TENANT_A_ID],
+    );
+    const goalAId = insertA.rows[0]?.id;
+    expect(goalAId).toBeTruthy();
+
+    await expect(
+      runAsAuthenticatedTenant(
+        TENANT_B_ID,
+        `INSERT INTO public.training_goals (user_id, title, distance_m, target_date)
+         VALUES ($1, 'Spoofed Goal', 5000, '2026-12-20');`,
+        [TENANT_A_ID],
+      ),
+    ).rejects.toThrow();
+
+    const tenantBRead = await runAsAuthenticatedTenant(
+      TENANT_B_ID,
+      `SELECT id FROM public.training_goals;`,
+    );
+    expect(tenantBRead.rows).toHaveLength(0);
+
+    const tenantBUpdate = await runAsAuthenticatedTenant(
+      TENANT_B_ID,
+      `UPDATE public.training_goals SET status = 'archived' WHERE id = $1 RETURNING id;`,
+      [goalAId],
+    );
+    expect(tenantBUpdate.rows).toHaveLength(0);
+
+    const tenantBDelete = await runAsAuthenticatedTenant(
+      TENANT_B_ID,
+      `DELETE FROM public.training_goals WHERE id = $1 RETURNING id;`,
+      [goalAId],
+    );
+    expect(tenantBDelete.rows).toHaveLength(0);
   });
 
   it("cascades account erasure atomically across all child tables while preserving other tenants", async () => {

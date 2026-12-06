@@ -71,7 +71,9 @@ export type TooltipKey =
   | "bc_bone_mass"
   | "bc_tdee_balance"
   | "bc_recomposition"
-  | "bc_body_fat_pct";
+  | "bc_body_fat_pct"
+  | "weekly_review"
+  | "training_goal";
 
 export interface UiDictionary {
   readonly headerSubtitle: string;
@@ -762,6 +764,22 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
         action:
           "Step on the scale at the same time each morning before food or water so BIA impedance stays comparable.",
       },
+      weekly_review: {
+        title: "Weekly Review (Monday–Sunday)",
+        what: "Consolidates your full Mon–Sun training block across running mileage, 80/20 zone intensity mix, lifting volume load, TRIMP, sleep, HRV/RHR, and mean body mass with week-over-week deltas.",
+        howToRead:
+          "Use the arrows to step back week by week. Compare running distance & TRIMP jumps (> +10–15%/wk) against overnight HRV and sleep duration to spot overload early.",
+        action:
+          "Review every Sunday evening: if HRV trends down while TRIMP climbs, plan an extra easy Z2 day before starting Monday's quality workouts.",
+      },
+      training_goal: {
+        title: "Target Race / Test & Plan Coordinator",
+        what: "Links your external running plan target (e.g., Kiprun Pacer race or VMA/10K time trial) with your physiological race projection (Riegel/VO2max) and systemic recovery.",
+        howToRead:
+          "Displays countdown, current macrocycle phase (Base, Build, Peak, Taper <= 14d), and whether your current fitness projection matches your target pace.",
+        action:
+          "During the final 14-day Taper window, protect leg freshness by trimming lower-body strength volume while keeping intensity crisp.",
+      },
     },
   },
   it: {
@@ -1363,6 +1381,22 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "Le bilance BIA domestiche sono affidabili soprattutto sul trend su 14–30+ giorni, più che sul valore assoluto puntuale.",
         action:
           "Ripeti la pesata sempre alla stessa ora del mattino prima di bere o mangiare per mantenere confrontabile la stima impedenziometrica.",
+      },
+      weekly_review: {
+        title: "Riepilogo Settimanale (Lun–Dom)",
+        what: "Riassume il blocco settimanale completo da lunedì a domenica: km corsi, mix polarizzato 80/20, volume sollevato ai pesi, TRIMP, media sonno, HRV/RHR e peso medio con variazione rispetto alla settimana precedente.",
+        howToRead:
+          "Scorri le settimane con le frecce. Confronta i salti di carico (> +10–15%/sett di km o TRIMP) con l'andamento di HRV e ore di sonno per valutare come assorbi il lavoro.",
+        action:
+          "Controllalo la domenica sera prima della settimana successiva: se TRIMP sale ma HRV cala e il sonno diminuisce, alleggerisci una seduta.",
+      },
+      training_goal: {
+        title: "Obiettivo Gara / Test (Coordinamento Kiprun)",
+        what: "Coordina il tuo obiettivo impostato su Kiprun Pacer (o altro piano) con la tua proiezione fisiologica reale (Riegel / VO2max) e il recupero sistemico.",
+        howToRead:
+          "Mostra conto alla rovescia, fase del ciclo (Base, Costruzione, Picco, Scarico <= 14g) e scarto tra passo obiettivo e passo attualmente proiettato.",
+        action:
+          "Negli ultimi 14 giorni di Taper riduci il volume pesi sulle gambe per arrivare brillante alla gara o al test.",
       },
     },
   },

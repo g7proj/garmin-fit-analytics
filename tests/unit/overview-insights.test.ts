@@ -78,6 +78,15 @@ describe("Overview Insights: Daily Action Brief & Body Composition", () => {
     );
     expect(bodyCompFlagBrief.status).toBe("recover");
     expect(bodyCompFlagBrief.reasons).toContain("aggressive_deficit");
+
+    const taperBrief = buildDailyActionBrief(
+      { score: 86, band: "peak" },
+      { acwr: 1.02 },
+      makeWellness(),
+      { goalTaperActive: true },
+    );
+    expect(taperBrief.status).toBe("go");
+    expect(taperBrief.reasons).toContain("goal_taper_protect");
   });
 
   it("computes rolling 7d/14d body mass averages, delta, body fat, and active kcal", () => {

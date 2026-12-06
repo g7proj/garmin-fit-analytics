@@ -56,6 +56,11 @@ import {
   buildWeeklyRunningSummary,
   isRunningWorkout,
 } from "@/domain/analytics/running-insights";
+import {
+  buildWeeklyReviews,
+  evaluateActiveTrainingGoal,
+  type TrainingGoalDto,
+} from "@/domain/analytics/weekly-review-goals";
 import { buildHrZoneCalibration } from "@/domain/analytics/zone-calibration";
 import type {
   ParsedDailyBiometricDto,
@@ -80,6 +85,7 @@ interface PreviewPayload {
   readonly workouts: PreviewWorkout[];
   readonly sleepRecords: ParsedSleepRecordDto[];
   readonly dailyBiometrics: ParsedDailyBiometricDto[];
+  readonly trainingGoals?: TrainingGoalDto[];
   readonly skippedMetadataCount?: number;
   readonly errors: PreviewError[];
 }
@@ -109,6 +115,7 @@ export function TelemetryInspector() {
   const [editReps, setEditReps] = useState("");
   const [editWeight, setEditWeight] = useState("");
   const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [trainingGoals, setTrainingGoals] = useState<TrainingGoalDto[]>([]);
   const [data, setData] = useState<PreviewPayload>({
     workouts: [],
     sleepRecords: [],
@@ -134,6 +141,7 @@ export function TelemetryInspector() {
         dailyBiometrics: dbPayload.dailyBiometrics ?? [],
         errors: [],
       });
+      setTrainingGoals(dbPayload.trainingGoals ?? []);
       return true;
     }
     return false;
@@ -161,6 +169,7 @@ export function TelemetryInspector() {
             dailyBiometrics: dbPayload.dailyBiometrics ?? [],
             errors: [],
           });
+          setTrainingGoals(dbPayload.trainingGoals ?? []);
           const profRes = await fetch("/api/v1/profile", { cache: "no-store" }).catch(() => null);
           if (profRes?.ok && active) {
             const profJson: unknown = await profRes.json();
@@ -192,6 +201,7 @@ export function TelemetryInspector() {
     await fetch("/api/v1/auth/logout", { method: "POST" }).catch(() => {});
     setIsAuthenticatedDb(false);
     setData({ workouts: [], sleepRecords: [], dailyBiometrics: [], errors: [] });
+    setTrainingGoals([]);
     setEditingSetKey(null);
   }
 
@@ -452,26 +462,13 @@ export function TelemetryInspector() {
       }),
     [data.dailyBiometrics, wellnessKpis7d.hrv_delta_vs_30d_pct],
   );
-  const dailyActionBrief = useMemo(
-    () =>
-      buildDailyActionBrief(
-        hybridSnapshot.readiness,
-        hybridSnapshot.acwrHybrid,
-        wellnessKpis7d,
-        {
-          aggressiveDeficitAlert: bodyCompAnalytics30d.energyBalance.aggressiveDeficitAlert,
-        },
-      ),
-    [
-      hybridSnapshot.readiness,
-      hybridSnapshot.acwrHybrid,
-      wellnessKpis7d,
-      bodyCompAnalytics30d.energyBalance.aggressiveDeficitAlert,
-    ],
-  );
   const bodyComposition = useMemo(
     () => buildBodyCompositionSummary(data.dailyBiometrics, 30),
     [data.dailyBiometrics],
+  );
+  const weeklyReviews = useMemo(
+    () => buildWeeklyReviews(data.workouts, data.sleepRecords, data.dailyBiometrics, { maxWeeks: 8 }),
+    [data.workouts, data.sleepRecords, data.dailyBiometrics],
   );
   const latestBioWithGarminPreds = useMemo(
     () =>
@@ -490,6 +487,42 @@ export function TelemetryInspector() {
   const racePredictions = useMemo(
     () => predictRaceTimes(runningBenchmarks, latestVo2MaxRunning),
     [runningBenchmarks, latestVo2MaxRunning],
+  );
+  const activeGoalEvaluation = useMemo(
+    () =>
+      evaluateActiveTrainingGoal(
+        trainingGoals,
+        racePredictions,
+        latestBioWithGarminPreds
+          ? {
+              pred5kSec: latestBioWithGarminPreds.garmin_5k_pred_sec ?? null,
+              pred10kSec: latestBioWithGarminPreds.garmin_10k_pred_sec ?? null,
+              predHalfSec: latestBioWithGarminPreds.garmin_half_pred_sec ?? null,
+              predMarathonSec: latestBioWithGarminPreds.garmin_marathon_pred_sec ?? null,
+            }
+          : null,
+        new Date().toISOString().slice(0, 10),
+      ),
+    [trainingGoals, racePredictions, latestBioWithGarminPreds],
+  );
+  const dailyActionBrief = useMemo(
+    () =>
+      buildDailyActionBrief(
+        hybridSnapshot.readiness,
+        hybridSnapshot.acwrHybrid,
+        wellnessKpis7d,
+        {
+          aggressiveDeficitAlert: bodyCompAnalytics30d.energyBalance.aggressiveDeficitAlert,
+          goalTaperActive: activeGoalEvaluation?.taperGuardrailActive ?? false,
+        },
+      ),
+    [
+      hybridSnapshot.readiness,
+      hybridSnapshot.acwrHybrid,
+      wellnessKpis7d,
+      bodyCompAnalytics30d.energyBalance.aggressiveDeficitAlert,
+      activeGoalEvaluation?.taperGuardrailActive,
+    ],
   );
 
   const visibleTabs = useMemo(() => {
@@ -798,6 +831,10 @@ export function TelemetryInspector() {
             racePredictions={racePredictions}
             latestBioWithGarminPreds={latestBioWithGarminPreds}
             bodyComposition={bodyComposition}
+            weeklyReviews={weeklyReviews}
+            trainingGoals={trainingGoals}
+            activeGoalEvaluation={activeGoalEvaluation}
+            onGoalsChanged={setTrainingGoals}
             onOpenComposition={() => {
               setWellnessSubTab("composition");
               setActiveTab("wellness");

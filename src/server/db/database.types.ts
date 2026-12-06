@@ -23,6 +23,9 @@ export type Json =
 export type UnitPreference = "metric" | "imperial";
 export type BiologicalSex = "male" | "female" | "unspecified";
 export type TenantRole = "member" | "instance_admin";
+export type GoalPlanSource = "kiprun" | "garmin" | "custom";
+export type GoalType = "race" | "time_trial" | "vma_test";
+export type GoalStatus = "active" | "completed" | "archived";
 export type LapIntensityType =
   | "warmup"
   | "active"
@@ -727,6 +730,48 @@ export type Database = {
           label?: string;
           last_used_at?: string | null;
           revoked_at?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      training_goals: {
+        Row: {
+          id: string;
+          user_id: string;
+          title: string;
+          plan_source: GoalPlanSource;
+          goal_type: GoalType;
+          distance_m: number;
+          target_time_sec: number | null;
+          target_date: string;
+          status: GoalStatus;
+          notes: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          title: string;
+          plan_source?: GoalPlanSource;
+          goal_type?: GoalType;
+          distance_m: number;
+          target_time_sec?: number | null;
+          target_date: string;
+          status?: GoalStatus;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          title?: string;
+          plan_source?: GoalPlanSource;
+          goal_type?: GoalType;
+          distance_m?: number;
+          target_time_sec?: number | null;
+          target_date?: string;
+          status?: GoalStatus;
+          notes?: string | null;
           updated_at?: string;
         };
         Relationships: [];
