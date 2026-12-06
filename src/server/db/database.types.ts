@@ -3,6 +3,7 @@
  * `supabase/migrations/20261129000100_initial_domain_schema.sql`.
  */
 
+import type { StructuredWorkoutDto } from "@/domain/ingestion/workout-dto";
 import type {
   HrZoneSeconds,
   HrvStatus,
@@ -168,6 +169,7 @@ export type Database = {
           weather_humidity_pct: number | null;
           weather_wind_mps: number | null;
           weather_condition: string | null;
+          structured_workout: StructuredWorkoutDto | null;
           created_at: string;
           updated_at: string;
         };
@@ -216,6 +218,7 @@ export type Database = {
           weather_humidity_pct?: number | null;
           weather_wind_mps?: number | null;
           weather_condition?: string | null;
+          structured_workout?: StructuredWorkoutDto | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -232,6 +235,7 @@ export type Database = {
           weather_humidity_pct?: number | null;
           weather_wind_mps?: number | null;
           weather_condition?: string | null;
+          structured_workout?: StructuredWorkoutDto | null;
           updated_at?: string;
         };
         Relationships: [];
@@ -252,6 +256,7 @@ export type Database = {
           avg_power_watts: number | null;
           elevation_gain_m: number | null;
           intensity_type: LapIntensityType;
+          wkt_step_index: number | null;
           created_at: string;
           updated_at: string;
         };
@@ -270,11 +275,13 @@ export type Database = {
           avg_power_watts?: number | null;
           elevation_gain_m?: number | null;
           intensity_type?: LapIntensityType;
+          wkt_step_index?: number | null;
           created_at?: string;
           updated_at?: string;
         };
         Update: {
           intensity_type?: LapIntensityType;
+          wkt_step_index?: number | null;
           updated_at?: string;
         };
         Relationships: [];

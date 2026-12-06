@@ -791,12 +791,12 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "In summer heat, compare Heat-Adj EF rather than raw EF so elevated heart rate from thermoregulation isn't misread as lost fitness.",
       },
       interval_detection: {
-        title: "Automatic Interval & Repeat Breakdown",
-        what: "Isolates fast work repeats and recovery intervals from structured Garmin/Kiprun laps or 1Hz velocity streams, computing pace fade and 60s HR recovery (HRR).",
+        title: "Structured Garmin/Kiprun Workout & Interval Analysis",
+        what: "Recovers structured Garmin/Kiprun workout steps, Auto-Lap-merged repeats, and 1Hz velocity surges, including prescribed pace/HR targets across uniform, pyramid, and mixed-block sessions.",
         howToRead:
-          "Pace Fade % compares the second half of reps against the first half (<= 0% = even/strong finish; > +3% = started too fast). Higher HRR 60s indicates faster parasympathetic rebound.",
+          "Target Hit % evaluates how many repeats stayed inside your Kiprun/Garmin pace or HR zone. On uniform sets, Pace Fade % compares the second half vs. first half (<= 0% = even/negative split); mixed blocks suppress Fade %.",
         action:
-          "Aim for consistent splits across all Kiprun repeats (fade within ±2%) rather than burning out on the opening rep.",
+          "Respect Kiprun recovery targets and avoid exceeding fast target bounds on early blocks so quality holds through the closing set.",
       },
     },
   },
@@ -1425,12 +1425,12 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "In estate confronta l'EF normalizzato al caldo invece dell'EF grezzo, così il sovraccarico cardiaco termico non sembra un calo di forma.",
       },
       interval_detection: {
-        title: "Analisi Automatica Ripetute & Recuperi",
-        what: "Isola le frazioni veloci e i recuperi dai lap strutturati (Garmin/Kiprun) o dallo stream 1Hz di velocità, calcolando tenuta di passo e recupero cardiaco (HRR 60s).",
+        title: "Workout Strutturati Garmin/Kiprun & Analisi Ripetute",
+        what: "Recupera gli step strutturati da file .fit e Garmin Connect (inclusi workout Kiprun misti o piramidali con fusione degli Auto-Lap), confrontando ogni frazione con il target prescritto e calcolando l'HRR 60s.",
         howToRead:
-          "Fade % confronta la seconda metà delle ripetute con la prima (<= 0% = chiusura regolare/in progressione; > +3% = partenza troppo forte). Un HRR 60s più alto indica miglior recupero.",
+          "Aderenza Target % mostra quante ripetute rientrano nella zona di passo o FC prevista. Sui blocchi uniformi, Fade % confronta la seconda metà con la prima (<= 0% = tenuta ottima); sui misti il Fade non viene forzato.",
         action:
-          "Cerca ripetute uniformi (fade entro ±2%) evitando di partire troppo forte nella prima frazione.",
+          "Rispetta i recuperi Kiprun e non forzare oltre il limite veloce nei primi blocchi per mantenere qualità fino all'ultima frazione.",
       },
     },
   },

@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { computeBanisterTrimp } from "@/domain/analytics/workload";
 import { ingestWorkoutUpload } from "@/domain/ingestion/workout-dispatcher";
+import {
+  type StructuredWorkoutDto,
+  StructuredWorkoutDtoSchema,
+} from "@/domain/ingestion/workout-dto";
 import { getRuntimeEnv } from "@/server/config/env";
 import { createRlsServerClient } from "@/server/supabase/server";
 
@@ -91,6 +95,21 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
   }
 
+  const structuredField = formData.get("structured_workout");
+  let structuredPatch: StructuredWorkoutDto | null = null;
+  if (typeof structuredField === "string" && structuredField.trim().length > 0) {
+    try {
+      const parsedStructured = StructuredWorkoutDtoSchema.safeParse(
+        JSON.parse(structuredField),
+      );
+      if (parsedStructured.success) {
+        structuredPatch = parsedStructured.data;
+      }
+    } catch {
+      // Ignore malformed optional structured workout metadata; never block ingestion.
+    }
+  }
+
   const batchResult = await ingestWorkoutUpload(
     { filename: fileField.name, bytes: rawBytes },
     {
@@ -116,7 +135,9 @@ export async function POST(request: Request): Promise<NextResponse> {
   let insertedCount = 0;
   let skippedDuplicateCount = 0;
   let weatherUpdatedCount = 0;
+  let structuredUpdatedCount = 0;
   const weatherErrors: string[] = [];
+  const structuredErrors: string[] = [];
   const entryReports: {
     entryName: string;
     status: "inserted" | "duplicate_skipped" | "failed";
@@ -136,6 +157,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     const w = item.result.workout;
+    const resolvedStructured = structuredPatch ?? w.structured_workout ?? null;
     const { data: existing } = await supabase
       .from("workouts")
       .select("id")
@@ -169,6 +191,21 @@ export async function POST(request: Request): Promise<NextResponse> {
           weatherUpdatedCount += 1;
         }
       }
+      if (resolvedStructured !== null) {
+        const { data: structuredRows, error: structuredErr } = await supabase
+          .from("workouts")
+          .update({
+            structured_workout: resolvedStructured,
+          })
+          .eq("id", existing.id)
+          .eq("user_id", user.id)
+          .select("id");
+        if (structuredErr) {
+          structuredErrors.push(structuredErr.message);
+        } else if (structuredRows && structuredRows.length > 0) {
+          structuredUpdatedCount += 1;
+        }
+      }
       skippedDuplicateCount += 1;
       entryReports.push({
         entryName: item.entryName,
@@ -190,52 +227,67 @@ export async function POST(request: Request): Promise<NextResponse> {
           })
         : null;
 
-    const { data: insertedWorkout, error: insertError } = await supabase
+    const baseWorkoutInsert = {
+      user_id: user.id,
+      source_file_hash: w.source_file_hash,
+      source_format: w.source_format,
+      parser_version: w.parser_version,
+      title: w.title,
+      sport_category: w.sport_category,
+      garmin_sport_raw: w.garmin_sport_raw,
+      garmin_sub_sport_raw: w.garmin_sub_sport_raw,
+      started_at: w.started_at,
+      ended_at: w.ended_at,
+      local_date: w.local_date,
+      timezone_iana: w.timezone_iana,
+      elapsed_duration_sec: w.elapsed_duration_sec,
+      moving_duration_sec: w.moving_duration_sec,
+      distance_m: w.distance_m,
+      elevation_gain_m: w.elevation_gain_m,
+      elevation_loss_m: w.elevation_loss_m,
+      avg_hr_bpm: w.avg_hr_bpm,
+      max_hr_bpm: w.max_hr_bpm,
+      avg_speed_mps: w.avg_speed_mps,
+      max_speed_mps: w.max_speed_mps,
+      avg_cadence_spm: w.avg_cadence_spm,
+      avg_stride_length_m: w.avg_stride_length_m,
+      avg_vertical_oscillation_mm: w.avg_vertical_oscillation_mm,
+      avg_ground_contact_time_ms: w.avg_ground_contact_time_ms,
+      avg_power_watts: w.avg_power_watts,
+      normalized_power_watts: w.normalized_power_watts,
+      kilocalories: w.kilocalories,
+      training_effect_aerobic: w.training_effect_aerobic,
+      training_effect_anaerobic: w.training_effect_anaerobic,
+      trimp_banister: trimp,
+      total_volume_load_kg: w.total_volume_load_kg,
+      total_sets: w.total_sets,
+      total_reps: w.total_reps,
+      hr_zone_seconds: w.hr_zone_seconds,
+      route_polyline: w.route_polyline,
+      weather_temp_c: weatherPatch?.weather_temp_c ?? null,
+      weather_humidity_pct: weatherPatch?.weather_humidity_pct ?? null,
+      weather_wind_mps: weatherPatch?.weather_wind_mps ?? null,
+      weather_condition: weatherPatch?.weather_condition ?? null,
+    };
+
+    let { data: insertedWorkout, error: insertError } = await supabase
       .from("workouts")
       .insert({
-        user_id: user.id,
-        source_file_hash: w.source_file_hash,
-        source_format: w.source_format,
-        parser_version: w.parser_version,
-        title: w.title,
-        sport_category: w.sport_category,
-        garmin_sport_raw: w.garmin_sport_raw,
-        garmin_sub_sport_raw: w.garmin_sub_sport_raw,
-        started_at: w.started_at,
-        ended_at: w.ended_at,
-        local_date: w.local_date,
-        timezone_iana: w.timezone_iana,
-        elapsed_duration_sec: w.elapsed_duration_sec,
-        moving_duration_sec: w.moving_duration_sec,
-        distance_m: w.distance_m,
-        elevation_gain_m: w.elevation_gain_m,
-        elevation_loss_m: w.elevation_loss_m,
-        avg_hr_bpm: w.avg_hr_bpm,
-        max_hr_bpm: w.max_hr_bpm,
-        avg_speed_mps: w.avg_speed_mps,
-        max_speed_mps: w.max_speed_mps,
-        avg_cadence_spm: w.avg_cadence_spm,
-        avg_stride_length_m: w.avg_stride_length_m,
-        avg_vertical_oscillation_mm: w.avg_vertical_oscillation_mm,
-        avg_ground_contact_time_ms: w.avg_ground_contact_time_ms,
-        avg_power_watts: w.avg_power_watts,
-        normalized_power_watts: w.normalized_power_watts,
-        kilocalories: w.kilocalories,
-        training_effect_aerobic: w.training_effect_aerobic,
-        training_effect_anaerobic: w.training_effect_anaerobic,
-        trimp_banister: trimp,
-        total_volume_load_kg: w.total_volume_load_kg,
-        total_sets: w.total_sets,
-        total_reps: w.total_reps,
-        hr_zone_seconds: w.hr_zone_seconds,
-        route_polyline: w.route_polyline,
-        weather_temp_c: weatherPatch?.weather_temp_c ?? null,
-        weather_humidity_pct: weatherPatch?.weather_humidity_pct ?? null,
-        weather_wind_mps: weatherPatch?.weather_wind_mps ?? null,
-        weather_condition: weatherPatch?.weather_condition ?? null,
+        ...baseWorkoutInsert,
+        structured_workout: resolvedStructured,
       })
       .select("id")
       .single();
+
+    if (insertError && insertError.message.includes("structured_workout")) {
+      const retry = await supabase
+        .from("workouts")
+        .insert(baseWorkoutInsert)
+        .select("id")
+        .single();
+      insertedWorkout = retry.data;
+      insertError = retry.error;
+    }
 
     if (insertError || !insertedWorkout) {
       if (
@@ -261,6 +313,20 @@ export async function POST(request: Request): Promise<NextResponse> {
           weatherUpdatedCount += 1;
         }
       }
+      if (resolvedStructured !== null) {
+        const { error: structuredErr } = await supabase
+          .from("workouts")
+          .update({
+            structured_workout: resolvedStructured,
+          })
+          .eq("user_id", user.id)
+          .eq("source_file_hash", w.source_file_hash);
+        if (structuredErr) {
+          structuredErrors.push(structuredErr.message);
+        } else {
+          structuredUpdatedCount += 1;
+        }
+      }
       skippedDuplicateCount += 1;
       entryReports.push({
         entryName: item.entryName,
@@ -273,23 +339,30 @@ export async function POST(request: Request): Promise<NextResponse> {
     const workoutId = insertedWorkout.id;
 
     if (w.laps.length > 0) {
-      await supabase.from("workout_laps").insert(
-        w.laps.map((lap) => ({
-          workout_id: workoutId,
-          user_id: user.id,
-          lap_index: lap.lap_index,
-          started_at: lap.started_at,
-          duration_sec: lap.duration_sec,
-          distance_m: lap.distance_m,
-          avg_speed_mps: lap.avg_speed_mps,
-          avg_hr_bpm: lap.avg_hr_bpm,
-          max_hr_bpm: lap.max_hr_bpm,
-          avg_cadence_spm: lap.avg_cadence_spm,
-          avg_power_watts: lap.avg_power_watts,
-          elevation_gain_m: lap.elevation_gain_m,
-          intensity_type: lap.intensity_type,
+      const baseLaps = w.laps.map((lap) => ({
+        workout_id: workoutId,
+        user_id: user.id,
+        lap_index: lap.lap_index,
+        started_at: lap.started_at,
+        duration_sec: lap.duration_sec,
+        distance_m: lap.distance_m,
+        avg_speed_mps: lap.avg_speed_mps,
+        avg_hr_bpm: lap.avg_hr_bpm,
+        max_hr_bpm: lap.max_hr_bpm,
+        avg_cadence_spm: lap.avg_cadence_spm,
+        avg_power_watts: lap.avg_power_watts,
+        elevation_gain_m: lap.elevation_gain_m,
+        intensity_type: lap.intensity_type,
+      }));
+      const { error: lapInsertErr } = await supabase.from("workout_laps").insert(
+        baseLaps.map((row, idx) => ({
+          ...row,
+          wkt_step_index: w.laps[idx]?.wkt_step_index ?? null,
         })),
       );
+      if (lapInsertErr && lapInsertErr.message.includes("wkt_step_index")) {
+        await supabase.from("workout_laps").insert(baseLaps);
+      }
     }
 
     if (w.strength_sets.length > 0) {
@@ -342,6 +415,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       skippedDuplicate: skippedDuplicateCount,
       weatherUpdated: weatherUpdatedCount,
       weatherErrors,
+      structuredUpdated: structuredUpdatedCount,
+      structuredErrors,
       batchWarnings: batchResult.warnings,
       entries: entryReports,
     },

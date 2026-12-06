@@ -54,7 +54,7 @@
    - `--login` mode (run once locally): interactive Garmin Connect login via `garth` (supporting MFA/2FA) exporting OAuth tokens to a local directory outside the repository.
    - `sync` mode (headless):
      - Resumes `garth` session from local token directory or `GARTH_TOKENS_B64` environment variable.
-     - Fetches recent activities (e.g., last `7–14` days) and downloads original `.zip`/`.fit` payloads.
+     - Fetches recent activities (e.g., last `7–14` days) and downloads original `.zip`/`.fit` payloads, plus per-activity weather (`get_activity_weather`) and structured Garmin/Kiprun workout splits & targets (`get_activity_typed_splits`, `get_activity_step_details`, `get_workout_by_id`), automatically backfilling weather and `structured_workout` onto previously synced workouts when re-run.
      - Fetches rolling `3–7` day wellness/biometrics JSON (`UDS` daily summary, `sleep`, and `hrv` when available) plus daily body weight and body composition (`get_body_composition` / `get_weigh_ins`) to capture delayed watch sync updates and third-party smart scales bridged into Garmin Connect.
      - Optionally pushes app-only body composition entries (weight, body fat %, lean mass, bone mass, and BMR ingested from Android Health Connect via `POST /api/v1/ingest/health-connect`) back to Garmin Connect when not already present on Garmin for that date (can be disabled with `--no-push-weight-to-garmin`).
      - Authenticates against `APP_BASE_URL` via `POST /api/v1/auth/login` (strictly user-scoped, no `service_role`).

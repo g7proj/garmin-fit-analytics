@@ -11,6 +11,8 @@ import {
   type SessionMesg,
   type SetMesg,
   Stream,
+  type WorkoutMesg,
+  type WorkoutStepMesg,
 } from "@garmin/fitsdk";
 import {
   computeEstimated1RmKg,
@@ -42,6 +44,8 @@ import {
   type ParsedWorkoutStreamsDto,
   resolveLocalCalendarDate,
   type SingleWorkoutParseResult,
+  type StructuredWorkoutDto,
+  type StructuredWorkoutStepDto,
   sanitizeHeartRateBpm,
   type WorkoutParserOptions,
 } from "@/domain/ingestion/workout-dto";
@@ -56,13 +60,24 @@ function toUtcIsoFromFitDate(val: Date | number | string | undefined): string | 
   return null;
 }
 
+const NUMERIC_LAP_INTENSITY: Record<string, LapIntensity> = {
+  "0": "active",
+  "1": "rest",
+  "2": "warmup",
+  "3": "cooldown",
+  "4": "recovery",
+  "5": "active",
+};
+
 function mapLapIntensity(raw: string | number | undefined): LapIntensity {
   const normalized = String(raw ?? "active").toLowerCase();
+  const byNum = NUMERIC_LAP_INTENSITY[normalized];
+  if (byNum) return byNum;
   if (normalized.includes("warm")) return "warmup";
   if (normalized.includes("cool")) return "cooldown";
   if (normalized.includes("recov")) return "recovery";
   if (normalized.includes("rest")) return "rest";
-  if (normalized.includes("active") || normalized === "0") return "active";
+  if (normalized.includes("active") || normalized.includes("interval")) return "active";
   return "other";
 }
 
@@ -321,6 +336,14 @@ function extractLaps(lapMesgs: readonly LapMesg[]): ParsedLapDto[] {
         : 0;
     const rawSpeed = lap.enhancedAvgSpeed ?? lap.avgSpeed;
 
+    const rawWktStepIdx = lap.wktStepIndex;
+    const wktStepIndex =
+      typeof rawWktStepIdx === "number" &&
+      Number.isInteger(rawWktStepIdx) &&
+      rawWktStepIdx >= 0
+        ? rawWktStepIdx
+        : null;
+
     laps.push({
       lap_index: laps.length,
       started_at: startedAt,
@@ -345,9 +368,177 @@ function extractLaps(lapMesgs: readonly LapMesg[]): ParsedLapDto[] {
           ? lap.totalAscent
           : null,
       intensity_type: mapLapIntensity(lap.intensity),
+      wkt_step_index: wktStepIndex,
     });
   }
   return laps;
+}
+
+function clampPaceSecPerKm(speedMps: unknown): number | null {
+  if (typeof speedMps !== "number" || !Number.isFinite(speedMps) || speedMps <= 0.5) {
+    return null;
+  }
+  const pace = Math.round(1000 / speedMps);
+  return Math.max(90, Math.min(1800, pace));
+}
+
+function decodeFitWorkoutHrBpm(rawVal: string | number | undefined): number | null {
+  if (typeof rawVal !== "number" || !Number.isFinite(rawVal) || rawVal <= 100) {
+    return null;
+  }
+  const bpm = Math.round(rawVal - 100);
+  return bpm >= 40 && bpm <= 240 ? bpm : null;
+}
+
+function extractStructuredWorkoutFromFit(
+  laps: readonly ParsedLapDto[],
+  workoutMesgs: readonly WorkoutMesg[],
+  workoutStepMesgs: readonly WorkoutStepMesg[],
+): { structuredWorkout: StructuredWorkoutDto | null; workoutName: string | null } {
+  const rawName = workoutMesgs[0]?.wktName;
+  const workoutName =
+    typeof rawName === "string" && rawName.trim().length > 0
+      ? rawName.trim().slice(0, 160)
+      : null;
+
+  const indexedLaps = laps.filter(
+    (l) => l.wkt_step_index !== null && l.wkt_step_index !== undefined,
+  ).length;
+
+  if ((workoutStepMesgs.length === 0 && indexedLaps < 2) || laps.length < 2) {
+    return { structuredWorkout: null, workoutName };
+  }
+
+  const stepDefByIndex = new Map<number, WorkoutStepMesg>();
+  for (const stepMesg of workoutStepMesgs) {
+    if (typeof stepMesg.messageIndex === "number" && stepMesg.messageIndex >= 0) {
+      stepDefByIndex.set(stepMesg.messageIndex, stepMesg);
+    }
+  }
+
+  interface GroupedStepAcc {
+    wktStepIndex: number | null;
+    intensityType: LapIntensity;
+    durationSec: number;
+    distanceM: number;
+    hrWeightedSum: number;
+    hrWeightSec: number;
+    maxHrBpm: number | null;
+  }
+
+  const grouped: GroupedStepAcc[] = [];
+  for (const lap of laps) {
+    const stepIdx = lap.wkt_step_index ?? null;
+    const prev = grouped[grouped.length - 1];
+    const lapDur = lap.duration_sec;
+    const lapWeight = lapDur > 0 ? lapDur : 1;
+
+    if (prev && stepIdx !== null && prev.wktStepIndex === stepIdx) {
+      prev.durationSec += lapDur;
+      prev.distanceM += lap.distance_m;
+      if (lap.avg_hr_bpm !== null) {
+        prev.hrWeightedSum += lap.avg_hr_bpm * lapWeight;
+        prev.hrWeightSec += lapWeight;
+      }
+      if (lap.max_hr_bpm !== null) {
+        prev.maxHrBpm =
+          prev.maxHrBpm === null ? lap.max_hr_bpm : Math.max(prev.maxHrBpm, lap.max_hr_bpm);
+      }
+    } else {
+      grouped.push({
+        wktStepIndex: stepIdx,
+        intensityType: lap.intensity_type,
+        durationSec: lapDur,
+        distanceM: lap.distance_m,
+        hrWeightedSum: lap.avg_hr_bpm !== null ? lap.avg_hr_bpm * lapWeight : 0,
+        hrWeightSec: lap.avg_hr_bpm !== null ? lapWeight : 0,
+        maxHrBpm: lap.max_hr_bpm,
+      });
+    }
+  }
+
+  const steps: StructuredWorkoutStepDto[] = grouped.slice(0, 250).map((g, idx) => {
+    const def = g.wktStepIndex !== null ? stepDefByIndex.get(g.wktStepIndex) : undefined;
+    const intensity =
+      def?.intensity !== undefined ? mapLapIntensity(def.intensity) : g.intensityType;
+    const stepName =
+      typeof def?.wktStepName === "string" && def.wktStepName.trim().length > 0
+        ? def.wktStepName.trim().slice(0, 120)
+        : null;
+
+    const durRounded = Math.round(g.durationSec * 100) / 100;
+    const distRounded = Math.round(g.distanceM * 100) / 100;
+    const avgSpeed =
+      durRounded > 0 && distRounded > 0
+        ? Math.round((distRounded / durRounded) * 1000) / 1000
+        : null;
+    const avgHr =
+      g.hrWeightSec > 0 ? sanitizeHeartRateBpm(g.hrWeightedSum / g.hrWeightSec, 245) : null;
+
+    let targetType: StructuredWorkoutStepDto["target_type"] = null;
+    let paceLow: number | null = null;
+    let paceHigh: number | null = null;
+    let hrLow: number | null = null;
+    let hrHigh: number | null = null;
+
+    const pA = clampPaceSecPerKm(def?.customTargetSpeedLow);
+    const pB = clampPaceSecPerKm(def?.customTargetSpeedHigh);
+
+    if (pA !== null && pB !== null) {
+      targetType = "pace";
+      paceLow = Math.min(pA, pB);
+      paceHigh = Math.max(pA, pB);
+    } else {
+      const hA = decodeFitWorkoutHrBpm(def?.customTargetHeartRateLow);
+      const hB = decodeFitWorkoutHrBpm(def?.customTargetHeartRateHigh);
+      if (hA !== null && hB !== null) {
+        targetType = "heart_rate";
+        hrLow = Math.min(hA, hB);
+        hrHigh = Math.max(hA, hB);
+      }
+    }
+
+    const plannedDur =
+      typeof def?.durationTime === "number" && def.durationTime > 0
+        ? Math.round(def.durationTime)
+        : null;
+    const plannedDist =
+      typeof def?.durationDistance === "number" && def.durationDistance > 0
+        ? Math.round(def.durationDistance)
+        : null;
+
+    return {
+      step_index: idx,
+      wkt_step_index: g.wktStepIndex,
+      step_name: stepName,
+      intensity_type: intensity,
+      duration_sec: durRounded,
+      distance_m: distRounded,
+      avg_speed_mps: avgSpeed,
+      avg_hr_bpm: avgHr,
+      max_hr_bpm: g.maxHrBpm,
+      target_type: targetType,
+      target_pace_low_sec_per_km: paceLow,
+      target_pace_high_sec_per_km: paceHigh,
+      target_hr_low_bpm: hrLow,
+      target_hr_high_bpm: hrHigh,
+      planned_duration_sec: plannedDur,
+      planned_distance_m: plannedDist,
+    };
+  });
+
+  if (steps.length < 2 || !steps.some((s) => s.intensity_type === "active")) {
+    return { structuredWorkout: null, workoutName };
+  }
+
+  return {
+    structuredWorkout: {
+      workout_name: workoutName,
+      source: "fit_workout_steps",
+      steps,
+    },
+    workoutName,
+  };
 }
 
 /**
@@ -417,6 +608,9 @@ export async function parseFitWorkoutBytes(
   const records: readonly RecordMesg[] = messages.recordMesgs ?? [];
   const lapMesgs: readonly LapMesg[] = messages.lapMesgs ?? [];
   const setMesgs: readonly SetMesg[] = messages.setMesgs ?? [];
+  const workoutMesgs: readonly WorkoutMesg[] = messages.workoutMesgs ?? [];
+  const workoutStepMesgs: readonly WorkoutStepMesg[] =
+    messages.workoutStepMesgs ?? [];
 
   if (!session && records.length === 0 && lapMesgs.length === 0 && setMesgs.length === 0) {
     return {
@@ -433,6 +627,11 @@ export async function parseFitWorkoutBytes(
   const sessionStartIso = toUtcIsoFromFitDate(session?.startTime);
   const recordSummary = summarizeRecordMessages(records, sessionStartIso);
   const laps = extractLaps(lapMesgs);
+  const { structuredWorkout, workoutName } = extractStructuredWorkoutFromFit(
+    laps,
+    workoutMesgs,
+    workoutStepMesgs,
+  );
   const { sets: strengthSets, hasOlympicLift } = extractStrengthSets(setMesgs);
 
   const firstSetStartIso =
@@ -569,7 +768,7 @@ export async function parseFitWorkoutBytes(
       typeof session?.sportProfileName === "string" &&
       session.sportProfileName.trim().length > 0
         ? session.sportProfileName.trim().slice(0, 160)
-        : null,
+        : workoutName,
     sport_category: sportCategory,
     garmin_sport_raw: sportRaw,
     garmin_sub_sport_raw: subSportRaw,
@@ -628,6 +827,7 @@ export async function parseFitWorkoutBytes(
     laps,
     strength_sets: strengthSets,
     streams: recordSummary.streams,
+    structured_workout: structuredWorkout,
   };
 
   const validated = ParsedWorkoutDtoSchema.safeParse(candidateDto);

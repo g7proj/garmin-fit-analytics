@@ -273,7 +273,7 @@ describe("running-weather-intervals", () => {
       ),
     ).toBeNull();
 
-    // Ladder / non-uniform distances (400m + 800m + 1200m) falls back to duration label & avg_speed_mps null
+    // Ladder / non-uniform distances (400m + 800m + 1200m) -> pyramid/ladder label, paceFadePct null
     const ladderLaps: ParsedLapDto[] = [
       { ...makeLap(0, "active", 400, 95, 168), avg_speed_mps: null },
       makeLap(1, "recovery", 200, 60, 145),
@@ -282,7 +282,26 @@ describe("running-weather-intervals", () => {
       makeLap(4, "active", 1200, 300, 178),
     ];
     const ladder = detectRunIntervals(makeRun(ladderLaps));
-    expect(ladder?.summaryLabel).toBe("3 × 3:15");
+    expect(ladder?.isUniformStructure).toBe(false);
+    expect(ladder?.paceFadePct).toBeNull();
+    expect(ladder?.summaryLabel).toBe("400m / 800m / 1200m");
+
+    // Structured laps with consecutive Auto-Lap splits sharing wkt_step_index must merge into single reps
+    const autoLapMerged = detectRunIntervals(
+      makeRun([
+        { ...makeLap(0, "warmup", 1200, 400, 138), wkt_step_index: 0 },
+        { ...makeLap(1, "active", 1000, 240, 168), wkt_step_index: 1 },
+        { ...makeLap(2, "active", 1000, 244, 174), wkt_step_index: 1 },
+        { ...makeLap(3, "recovery", 300, 120, 146), wkt_step_index: 2 },
+        { ...makeLap(4, "active", 1000, 242, 171), wkt_step_index: 3 },
+        { ...makeLap(5, "active", 1000, 246, 177), wkt_step_index: 3 },
+        { ...makeLap(6, "cooldown", 900, 300, 142), wkt_step_index: 4 },
+      ]),
+    );
+    expect(autoLapMerged?.source).toBe("structured_laps");
+    expect(autoLapMerged?.repCount).toBe(2);
+    expect(autoLapMerged?.summaryLabel).toBe("2 × 2000m");
+    expect(autoLapMerged?.reps[0]?.duration_sec).toBe(484);
 
     // Stream with a brief <10s gap (mergedWork lines), a 15s gap (qualified merge),
     // a short spurious spike, fast finish at stream end, and null hr_bpm
@@ -371,5 +390,258 @@ describe("running-weather-intervals", () => {
         altitude_m: null,
       }),
     ).toBeNull();
+  });
+
+  it("prioritizes Garmin/Kiprun structured_workout for mixed blocks, pyramids, and pace/HR target compliance", () => {
+    // Mixed Kiprun session: 1x10' tempo + 3x1000m + 4x200m with pace targets
+    const mixedWorkout: ParsedWorkoutDto = {
+      ...makeRun([]),
+      structured_workout: {
+        workout_name: "Kiprun Pacer - Mix Soglia & VMA",
+        source: "garmin_typed_splits",
+        steps: [
+          {
+            step_index: 0,
+            intensity_type: "warmup",
+            duration_sec: 900,
+            distance_m: 2600,
+            avg_hr_bpm: 138,
+          },
+          {
+            step_index: 1,
+            step_name: "10' Soglia",
+            intensity_type: "active",
+            duration_sec: 600,
+            distance_m: 2308,
+            avg_speed_mps: 3.846, // 260 s/km (4:20) -> inside 255..265
+            avg_hr_bpm: 168,
+            max_hr_bpm: 175,
+            target_type: "pace",
+            target_pace_low_sec_per_km: 255,
+            target_pace_high_sec_per_km: 265,
+            planned_duration_sec: 600,
+          },
+          {
+            step_index: 2,
+            intensity_type: "recovery",
+            duration_sec: 120,
+            distance_m: 250,
+            avg_hr_bpm: 145,
+          },
+          {
+            step_index: 3,
+            intensity_type: "active",
+            duration_sec: 230,
+            distance_m: 1000, // 230 s/km < 235 -> too_fast
+            avg_hr_bpm: 176,
+            target_type: "pace",
+            target_pace_low_sec_per_km: 235,
+            target_pace_high_sec_per_km: 245,
+            planned_distance_m: 1000,
+          },
+          {
+            step_index: 4,
+            intensity_type: "recovery",
+            duration_sec: 90,
+            distance_m: 180,
+          },
+          {
+            step_index: 5,
+            intensity_type: "active",
+            duration_sec: 240,
+            distance_m: 1000, // 240 s/km -> in_target
+            avg_hr_bpm: 178,
+            target_type: "pace",
+            target_pace_low_sec_per_km: 235,
+            target_pace_high_sec_per_km: 245,
+            planned_distance_m: 1000,
+          },
+          {
+            step_index: 6,
+            intensity_type: "recovery",
+            duration_sec: 90,
+            distance_m: 180,
+          },
+          {
+            step_index: 7,
+            intensity_type: "active",
+            duration_sec: 255,
+            distance_m: 1000, // 255 s/km > 245 -> too_slow
+            avg_hr_bpm: 180,
+            target_type: "pace",
+            target_pace_low_sec_per_km: 235,
+            target_pace_high_sec_per_km: 245,
+            planned_distance_m: 1000,
+          },
+          {
+            step_index: 8,
+            intensity_type: "recovery",
+            duration_sec: 90,
+            distance_m: 180,
+          },
+          {
+            step_index: 9,
+            intensity_type: "active",
+            duration_sec: 39,
+            distance_m: 200,
+            planned_distance_m: 200,
+          },
+          {
+            step_index: 10,
+            intensity_type: "rest",
+            duration_sec: 45,
+            distance_m: 60,
+          },
+          {
+            step_index: 11,
+            intensity_type: "active",
+            duration_sec: 40,
+            distance_m: 200,
+            planned_distance_m: 200,
+          },
+          {
+            step_index: 12,
+            intensity_type: "cooldown",
+            duration_sec: 600,
+            distance_m: 1600,
+          },
+        ],
+      },
+    };
+
+    const mixedAnalysis = detectRunIntervals(mixedWorkout);
+    expect(mixedAnalysis).not.toBeNull();
+    expect(mixedAnalysis?.source).toBe("workout_steps");
+    expect(mixedAnalysis?.workoutName).toBe("Kiprun Pacer - Mix Soglia & VMA");
+    expect(mixedAnalysis?.isUniformStructure).toBe(false);
+    expect(mixedAnalysis?.summaryLabel).toBe("1×10' + 3×1000m + 2×200m");
+    expect(mixedAnalysis?.paceFadePct).toBeNull();
+    expect(mixedAnalysis?.targetEvaluatedCount).toBe(4);
+    expect(mixedAnalysis?.targetCompliancePct).toBe(50);
+    expect(mixedAnalysis?.reps[0]?.targetCompliance).toBe("in_target");
+    expect(mixedAnalysis?.reps[1]?.targetCompliance).toBe("too_fast");
+    expect(mixedAnalysis?.reps[3]?.targetCompliance).toBe("too_slow");
+
+    // HR target compliance + pure pyramid 400 / 800 / 1200 / 800 / 400 / 200 (>5 singletons truncation)
+    const hrPyramid: ParsedWorkoutDto = {
+      ...makeRun([]),
+      structured_workout: {
+        workout_name: "Piramide HR",
+        source: "garmin_step_details",
+        steps: [
+          {
+            step_index: 0,
+            intensity_type: "active",
+            duration_sec: 90,
+            distance_m: 400,
+            avg_hr_bpm: 165, // in [160, 172]
+            target_type: "heart_rate",
+            target_hr_low_bpm: 160,
+            target_hr_high_bpm: 172,
+            planned_distance_m: 400,
+          },
+          { step_index: 1, intensity_type: "rest", duration_sec: 60, distance_m: 100 },
+          {
+            step_index: 2,
+            intensity_type: "active",
+            duration_sec: 185,
+            distance_m: 800,
+            avg_hr_bpm: 178, // > 172 -> too_fast (over HR zone)
+            target_type: "heart_rate",
+            target_hr_low_bpm: 160,
+            target_hr_high_bpm: 172,
+            planned_distance_m: 800,
+          },
+          { step_index: 3, intensity_type: "rest", duration_sec: 60, distance_m: 100 },
+          {
+            step_index: 4,
+            intensity_type: "active",
+            duration_sec: 290,
+            distance_m: 1200,
+            avg_hr_bpm: 152, // < 160 -> too_slow (under HR zone)
+            target_type: "heart_rate",
+            target_hr_low_bpm: 160,
+            target_hr_high_bpm: 172,
+            planned_distance_m: 1200,
+          },
+          { step_index: 5, intensity_type: "rest", duration_sec: 60, distance_m: 100 },
+          { step_index: 6, intensity_type: "active", duration_sec: 190, distance_m: 800, planned_distance_m: 800 },
+          { step_index: 7, intensity_type: "rest", duration_sec: 60, distance_m: 100 },
+          { step_index: 8, intensity_type: "active", duration_sec: 90, distance_m: 400, planned_distance_m: 400 },
+          { step_index: 9, intensity_type: "rest", duration_sec: 60, distance_m: 100 },
+          { step_index: 10, intensity_type: "active", duration_sec: 42, distance_m: 200, planned_distance_m: 200 },
+        ],
+      },
+    };
+    const pyrRes = detectRunIntervals(hrPyramid);
+    expect(pyrRes?.isUniformStructure).toBe(false);
+    expect(pyrRes?.summaryLabel).toBe("400m / 800m / 1200m / 800m / 400m / … (6)");
+    expect(pyrRes?.targetCompliancePct).toBe(33);
+    expect(pyrRes?.reps[0]?.targetCompliance).toBe("in_target");
+    expect(pyrRes?.reps[1]?.targetCompliance).toBe("too_fast");
+    expect(pyrRes?.reps[2]?.targetCompliance).toBe("too_slow");
+
+    // 5+ mixed groups truncation (+ …), time-based uniform reps, short <50m sprint fallback, and stream HRR on workout_steps
+    const timeUniform: ParsedWorkoutDto = {
+      ...makeRun([]),
+      structured_workout: {
+        workout_name: null,
+        source: "fit_workout_steps",
+        steps: [
+          { step_index: 0, intensity_type: "active", duration_sec: 120, distance_m: 380 },
+          { step_index: 1, intensity_type: "rest", duration_sec: 60, distance_m: 50 },
+          { step_index: 2, intensity_type: "active", duration_sec: 122, distance_m: 620 },
+        ],
+      },
+    };
+    const timeUniformRes = detectRunIntervals(timeUniform, {
+      sample_count: 2,
+      offset_sec: [120, 180],
+      hr_bpm: [175, 145],
+      speed_mps: null,
+      cadence_spm: null,
+      power_watts: null,
+      altitude_m: null,
+    });
+    expect(timeUniformRes?.isUniformStructure).toBe(true);
+    expect(timeUniformRes?.summaryLabel).toBe("2 × 2:01");
+    expect(timeUniformRes?.avgHrr60Bpm).toBe(30);
+    expect(timeUniformRes?.avgWorkHrBpm).toBeNull();
+
+    // Multi-block >4 groups and <50m distance fallback token
+    const fiveBlocks: ParsedWorkoutDto = {
+      ...makeRun([]),
+      structured_workout: {
+        workout_name: "5 Blocks",
+        source: "garmin_typed_splits",
+        steps: [
+          { step_index: 0, intensity_type: "active", duration_sec: 240, distance_m: 1000 },
+          { step_index: 1, intensity_type: "active", duration_sec: 240, distance_m: 1000 },
+          { step_index: 2, intensity_type: "active", duration_sec: 120, distance_m: 500 },
+          { step_index: 3, intensity_type: "active", duration_sec: 60, distance_m: 250 },
+          { step_index: 4, intensity_type: "active", duration_sec: 40, distance_m: 150 },
+          { step_index: 5, intensity_type: "active", duration_sec: 22, distance_m: 100 },
+        ],
+      },
+    };
+    const fiveBlocksRes = detectRunIntervals(fiveBlocks);
+    expect(fiveBlocksRes?.isUniformStructure).toBe(false);
+    expect(fiveBlocksRes?.summaryLabel).toContain(" + …");
+
+    // Structured workout with only 1 continuous active block (e.g. steady Z2 run) returns null
+    const singleSteadyBlock: ParsedWorkoutDto = {
+      ...makeRun([]),
+      structured_workout: {
+        workout_name: "Steady Z2",
+        source: "fit_workout_steps",
+        steps: [
+          { step_index: 0, intensity_type: "warmup", duration_sec: 600, distance_m: 1600 },
+          { step_index: 1, intensity_type: "active", duration_sec: 2400, distance_m: 8000 },
+          { step_index: 2, intensity_type: "rest", duration_sec: 30, distance_m: 40 },
+          { step_index: 3, intensity_type: "cooldown", duration_sec: 300, distance_m: 800 },
+        ],
+      },
+    };
+    expect(detectRunIntervals(singleSteadyBlock)).toBeNull();
   });
 });

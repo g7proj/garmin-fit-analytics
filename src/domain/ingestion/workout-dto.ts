@@ -45,6 +45,67 @@ export const LapIntensitySchema = z.enum([
 ]);
 export type LapIntensity = z.infer<typeof LapIntensitySchema>;
 
+export const StructuredWorkoutSourceSchema = z.enum([
+  "fit_workout_steps",
+  "garmin_typed_splits",
+  "garmin_step_details",
+]);
+export type StructuredWorkoutSource = z.infer<typeof StructuredWorkoutSourceSchema>;
+
+export const StructuredWorkoutTargetTypeSchema = z.enum([
+  "pace",
+  "heart_rate",
+  "power",
+  "cadence",
+  "open",
+]);
+export type StructuredWorkoutTargetType = z.infer<
+  typeof StructuredWorkoutTargetTypeSchema
+>;
+
+export const StructuredWorkoutStepSchema = z
+  .object({
+    step_index: z.number().int().nonnegative(),
+    wkt_step_index: z.number().int().nonnegative().nullable().optional(),
+    step_name: z.string().trim().max(120).nullable().optional(),
+    intensity_type: LapIntensitySchema,
+    duration_sec: z.number().nonnegative(),
+    distance_m: z.number().nonnegative(),
+    avg_speed_mps: z.number().nonnegative().nullable().optional(),
+    avg_hr_bpm: z.number().int().min(20).max(245).nullable().optional(),
+    max_hr_bpm: z.number().int().min(20).max(255).nullable().optional(),
+    target_type: StructuredWorkoutTargetTypeSchema.nullable().optional(),
+    target_pace_low_sec_per_km: z
+      .number()
+      .int()
+      .min(90)
+      .max(1800)
+      .nullable()
+      .optional(),
+    target_pace_high_sec_per_km: z
+      .number()
+      .int()
+      .min(90)
+      .max(1800)
+      .nullable()
+      .optional(),
+    target_hr_low_bpm: z.number().int().min(40).max(240).nullable().optional(),
+    target_hr_high_bpm: z.number().int().min(40).max(240).nullable().optional(),
+    planned_duration_sec: z.number().nonnegative().nullable().optional(),
+    planned_distance_m: z.number().nonnegative().nullable().optional(),
+  })
+  .strict();
+export type StructuredWorkoutStepDto = z.infer<typeof StructuredWorkoutStepSchema>;
+
+export const StructuredWorkoutDtoSchema = z
+  .object({
+    workout_name: z.string().trim().max(160).nullable().optional(),
+    source: StructuredWorkoutSourceSchema,
+    steps: z.array(StructuredWorkoutStepSchema).min(1).max(250),
+  })
+  .strict();
+export type StructuredWorkoutDto = z.infer<typeof StructuredWorkoutDtoSchema>;
+
 export const ParsedLapDtoSchema = z
   .object({
     lap_index: z.number().int().nonnegative(),
@@ -58,6 +119,7 @@ export const ParsedLapDtoSchema = z
     avg_power_watts: z.number().int().nonnegative().nullable(),
     elevation_gain_m: z.number().nonnegative().nullable(),
     intensity_type: LapIntensitySchema,
+    wkt_step_index: z.number().int().nonnegative().nullable().optional(),
   })
   .strict();
 export type ParsedLapDto = z.infer<typeof ParsedLapDtoSchema>;
@@ -132,6 +194,7 @@ export const ParsedWorkoutDtoSchema = z
     laps: z.array(ParsedLapDtoSchema),
     strength_sets: z.array(ParsedStrengthSetDtoSchema),
     streams: ParsedWorkoutStreamsDtoSchema.nullable(),
+    structured_workout: StructuredWorkoutDtoSchema.nullable().optional(),
   })
   .strict();
 export type ParsedWorkoutDto = z.infer<typeof ParsedWorkoutDtoSchema>;

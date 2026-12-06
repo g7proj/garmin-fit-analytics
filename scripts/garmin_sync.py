@@ -183,6 +183,275 @@ def _extract_weather_patch(raw_weather: Any) -> dict[str, Any] | None:
     }
 
 
+def _map_garmin_split_intensity(raw_type: Any) -> str:
+    if isinstance(raw_type, dict):
+        raw_type = raw_type.get("stepTypeKey") or raw_type.get("typeKey") or raw_type.get("key")
+    text = str(raw_type or "").strip().lower()
+    if "warmup" in text or "warm_up" in text:
+        return "warmup"
+    if "cooldown" in text or "cool_down" in text:
+        return "cooldown"
+    if "recovery" in text:
+        return "recovery"
+    if "rest" in text:
+        return "rest"
+    if "active" in text or "interval" in text:
+        return "active"
+    return "other"
+
+
+def _clamp_pace_sec_per_km(speed_mps: Any) -> int | None:
+    if not _is_real_number(speed_mps):
+        return None
+    val = float(speed_mps)
+    if val <= 0.5 or val > 15.0:
+        return None
+    pace = int(round(1000.0 / val))
+    return max(90, min(1800, pace))
+
+
+def _clamp_hr_bpm(raw_hr: Any, upper: int = 240) -> int | None:
+    if not _is_real_number(raw_hr):
+        return None
+    val = int(round(float(raw_hr)))
+    return val if 40 <= val <= upper else None
+
+
+def _extract_workout_step_targets(step_obj: dict[str, Any]) -> dict[str, Any]:
+    target_type_obj = step_obj.get("targetType")
+    raw_target = (
+        target_type_obj.get("workoutTargetTypeKey")
+        if isinstance(target_type_obj, dict)
+        else target_type_obj
+    )
+    target_key = str(raw_target or "").strip().lower()
+    v1 = step_obj.get("targetValueOne")
+    v2 = step_obj.get("targetValueTwo")
+
+    out: dict[str, Any] = {
+        "target_type": None,
+        "target_pace_low_sec_per_km": None,
+        "target_pace_high_sec_per_km": None,
+        "target_hr_low_bpm": None,
+        "target_hr_high_bpm": None,
+    }
+    if ("pace" in target_key or "speed" in target_key) and _is_real_number(v1) and _is_real_number(v2):
+        p1 = _clamp_pace_sec_per_km(v1)
+        p2 = _clamp_pace_sec_per_km(v2)
+        if p1 is not None and p2 is not None:
+            out["target_type"] = "pace"
+            out["target_pace_low_sec_per_km"] = min(p1, p2)
+            out["target_pace_high_sec_per_km"] = max(p1, p2)
+    elif ("heart" in target_key or "hr" in target_key) and _is_real_number(v1) and _is_real_number(v2):
+        h1 = _clamp_hr_bpm(v1, 240)
+        h2 = _clamp_hr_bpm(v2, 240)
+        if h1 is not None and h2 is not None:
+            out["target_type"] = "heart_rate"
+            out["target_hr_low_bpm"] = min(h1, h2)
+            out["target_hr_high_bpm"] = max(h1, h2)
+    return out
+
+
+def _unroll_workout_steps(raw_steps: Any, out: list[dict[str, Any]]) -> None:
+    if not isinstance(raw_steps, list):
+        return
+    for item in raw_steps:
+        if not isinstance(item, dict):
+            continue
+        item_type = str(item.get("type") or "").lower()
+        step_type = item.get("stepType")
+        step_key = (
+            str(step_type.get("stepTypeKey") or "").lower()
+            if isinstance(step_type, dict)
+            else str(step_type or "").lower()
+        )
+        if "repeat" in item_type or step_key == "repeat":
+            iters_raw = item.get("numberOfIterations")
+            iters = int(iters_raw) if _is_real_number(iters_raw) else 1
+            iters = max(1, min(100, iters))
+            nested = item.get("workoutSteps")
+            for _ in range(iters):
+                _unroll_workout_steps(nested, out)
+            continue
+
+        end_cond = item.get("endCondition")
+        cond_key = (
+            str(end_cond.get("conditionTypeKey") or "").lower()
+            if isinstance(end_cond, dict)
+            else str(end_cond or "").lower()
+        )
+        cond_val = item.get("endConditionValue")
+        planned_dur = (
+            round(float(cond_val), 2)
+            if "time" in cond_key and _is_real_number(cond_val) and float(cond_val) > 0
+            else None
+        )
+        planned_dist = (
+            round(float(cond_val), 2)
+            if "distance" in cond_key and _is_real_number(cond_val) and float(cond_val) > 0
+            else None
+        )
+        raw_desc = item.get("description") or item.get("wktStepName")
+        step_name = str(raw_desc).strip()[:120] if isinstance(raw_desc, str) and raw_desc.strip() else None
+        raw_order = item.get("stepOrder")
+        targets = _extract_workout_step_targets(item)
+        out.append(
+            {
+                "step_order": int(raw_order) if _is_real_number(raw_order) else None,
+                "step_name": step_name,
+                "intensity_type": _map_garmin_split_intensity(step_type),
+                "planned_duration_sec": planned_dur,
+                "planned_distance_m": planned_dist,
+                **targets,
+            }
+        )
+
+
+def _flatten_garmin_workout_steps(workout_def: Any) -> list[dict[str, Any]]:
+    if not isinstance(workout_def, dict):
+        return []
+    segments = workout_def.get("workoutSegments")
+    if not isinstance(segments, list):
+        return []
+    unrolled: list[dict[str, Any]] = []
+    for seg in segments:
+        if isinstance(seg, dict):
+            _unroll_workout_steps(seg.get("workoutSteps"), unrolled)
+    return unrolled
+
+
+def _extract_structured_workout_patch(
+    typed_splits: Any,
+    step_details: Any,
+    activity_meta: Any = None,
+    workout_def: Any = None,
+) -> dict[str, Any] | None:
+    raw_splits: list[dict[str, Any]] = []
+    source = "garmin_typed_splits"
+
+    if isinstance(typed_splits, dict) and isinstance(typed_splits.get("splits"), list):
+        candidates = [s for s in typed_splits["splits"] if isinstance(s, dict)]
+        has_interval_split = any(
+            str(s.get("type") or "").upper().startswith("INTERVAL_") for s in candidates
+        )
+        if has_interval_split:
+            raw_splits = candidates
+
+    if not raw_splits:
+        source = "garmin_step_details"
+        if isinstance(step_details, list):
+            raw_splits = [s for s in step_details if isinstance(s, dict)]
+        elif isinstance(step_details, dict):
+            for key in ("activityStepDTOs", "steps", "stepDetails", "splits"):
+                val = step_details.get(key)
+                if isinstance(val, list) and val:
+                    raw_splits = [s for s in val if isinstance(s, dict)]
+                    break
+
+    if len(raw_splits) < 2:
+        return None
+
+    planned_steps = _flatten_garmin_workout_steps(workout_def)
+    workout_name_raw: Any = None
+    if isinstance(workout_def, dict):
+        workout_name_raw = workout_def.get("workoutName")
+    if not workout_name_raw and isinstance(activity_meta, dict):
+        workout_name_raw = activity_meta.get("activityName")
+    workout_name = (
+        str(workout_name_raw).strip()[:160]
+        if isinstance(workout_name_raw, str) and workout_name_raw.strip()
+        else None
+    )
+
+    steps: list[dict[str, Any]] = []
+    for idx, sp in enumerate(raw_splits[:250]):
+        intensity = _map_garmin_split_intensity(
+            sp.get("type") or sp.get("stepType") or sp.get("intensityType") or sp.get("intensity")
+        )
+        raw_dur = sp.get("duration")
+        if not _is_real_number(raw_dur):
+            raw_dur = sp.get("elapsedDuration") or sp.get("movingDuration")
+        duration_sec = round(float(raw_dur), 2) if _is_real_number(raw_dur) and float(raw_dur) >= 0 else 0.0
+
+        raw_dist = sp.get("distance") or sp.get("totalDistance")
+        distance_m = round(float(raw_dist), 2) if _is_real_number(raw_dist) and float(raw_dist) >= 0 else 0.0
+
+        raw_speed = sp.get("averageSpeed") or sp.get("avgSpeed")
+        if _is_real_number(raw_speed) and float(raw_speed) >= 0:
+            avg_speed_mps: float | None = round(float(raw_speed), 3)
+        elif duration_sec > 0 and distance_m > 0:
+            avg_speed_mps = round(distance_m / duration_sec, 3)
+        else:
+            avg_speed_mps = None
+
+        avg_hr = _clamp_hr_bpm(sp.get("averageHR") or sp.get("avgHR"), 245)
+        max_hr = _clamp_hr_bpm(sp.get("maxHR"), 255)
+        raw_wkt_idx = sp.get("wktStepIndex")
+        wkt_step_index = (
+            int(raw_wkt_idx)
+            if _is_real_number(raw_wkt_idx) and int(raw_wkt_idx) >= 0
+            else None
+        )
+
+        # Match unrolled workout_def step sequentially if intensity aligns
+        matched_def: dict[str, Any] | None = None
+        if idx < len(planned_steps):
+            candidate_def = planned_steps[idx]
+            if candidate_def["intensity_type"] == intensity or intensity == "other":
+                matched_def = candidate_def
+        if matched_def is None and wkt_step_index is not None:
+            for candidate_def in planned_steps:
+                if candidate_def["step_order"] is not None and candidate_def["step_order"] - 1 == wkt_step_index:
+                    matched_def = candidate_def
+                    break
+
+        inline_targets = _extract_workout_step_targets(sp)
+        raw_step_name = sp.get("description") or sp.get("stepName") or sp.get("wktStepName")
+        step_name = (
+            str(raw_step_name).strip()[:120]
+            if isinstance(raw_step_name, str) and raw_step_name.strip()
+            else (matched_def["step_name"] if matched_def else None)
+        )
+
+        steps.append(
+            {
+                "step_index": idx,
+                "wkt_step_index": wkt_step_index,
+                "step_name": step_name,
+                "intensity_type": intensity if intensity != "other" or not matched_def else matched_def["intensity_type"],
+                "duration_sec": duration_sec,
+                "distance_m": distance_m,
+                "avg_speed_mps": avg_speed_mps,
+                "avg_hr_bpm": avg_hr,
+                "max_hr_bpm": max_hr,
+                "target_type": inline_targets["target_type"] or (matched_def["target_type"] if matched_def else None),
+                "target_pace_low_sec_per_km": inline_targets["target_pace_low_sec_per_km"]
+                if inline_targets["target_pace_low_sec_per_km"] is not None
+                else (matched_def["target_pace_low_sec_per_km"] if matched_def else None),
+                "target_pace_high_sec_per_km": inline_targets["target_pace_high_sec_per_km"]
+                if inline_targets["target_pace_high_sec_per_km"] is not None
+                else (matched_def["target_pace_high_sec_per_km"] if matched_def else None),
+                "target_hr_low_bpm": inline_targets["target_hr_low_bpm"]
+                if inline_targets["target_hr_low_bpm"] is not None
+                else (matched_def["target_hr_low_bpm"] if matched_def else None),
+                "target_hr_high_bpm": inline_targets["target_hr_high_bpm"]
+                if inline_targets["target_hr_high_bpm"] is not None
+                else (matched_def["target_hr_high_bpm"] if matched_def else None),
+                "planned_duration_sec": matched_def["planned_duration_sec"] if matched_def else None,
+                "planned_distance_m": matched_def["planned_distance_m"] if matched_def else None,
+            }
+        )
+
+    if not any(s["intensity_type"] == "active" for s in steps):
+        return None
+
+    return {
+        "workout_name": workout_name,
+        "source": source,
+        "steps": steps,
+    }
+
+
 def _extract_vo2_from_metrics_obj(obj: Any) -> float | None:
     mm_obj: dict[str, Any] | None = None
     if isinstance(obj, list) and obj and isinstance(obj[0], dict):
@@ -556,7 +825,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
         # 1. Sync recent workout archives (.zip containing native .fit)
         activities = _fetch_recent_activities(garmin_client, args.days)
-        downloaded: list[tuple[int, str, bytes]] = []
+        downloaded: list[tuple[int, str, bytes, dict[str, Any]]] = []
         skipped_oversize = 0
 
         for act in activities:
@@ -568,27 +837,85 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 skipped_oversize += 1
                 print(f"Skipped activity {act_id}: archive size {len(raw_zip)} bytes exceeds 4 MB limit.")
                 continue
-            downloaded.append((act_id, f"activity_{act_id}.zip", raw_zip))
+            downloaded.append((act_id, f"activity_{act_id}.zip", raw_zip, act))
 
         workouts_uploaded = 0
         workouts_skipped_existing = 0
         workouts_weather_backfilled = 0
         workouts_weather_found = 0
+        workouts_structured_found = 0
+        workouts_structured_backfilled = 0
         workout_failures = 0
 
-        for act_id, filename, raw_zip in downloaded:
+        for act_id, filename, raw_zip, act_meta in downloaded:
             raw_weather = _call_optional(lambda a=act_id: garmin_client.get_activity_weather(str(a)))
             weather_patch = _extract_weather_patch(raw_weather)
             if weather_patch:
                 workouts_weather_found += 1
-            extra_fields = {"weather": json.dumps(weather_patch)} if weather_patch else None
+
+            act_type = act_meta.get("activityType")
+            type_key = (
+                str(act_type.get("typeKey") or "").lower()
+                if isinstance(act_type, dict)
+                else ""
+            )
+            structured_patch: dict[str, Any] | None = None
+            if "run" in type_key or "track" in type_key or "trail" in type_key:
+                raw_typed = _call_optional(
+                    lambda a=act_id: garmin_client.get_activity_typed_splits(str(a))
+                )
+                raw_steps = None
+                if not (
+                    isinstance(raw_typed, dict)
+                    and isinstance(raw_typed.get("splits"), list)
+                    and any(
+                        isinstance(s, dict)
+                        and str(s.get("type") or "").upper().startswith("INTERVAL_")
+                        for s in raw_typed["splits"]
+                    )
+                ):
+                    raw_steps = _call_optional(
+                        lambda a=act_id: garmin_client.get_activity_step_details(str(a))
+                    )
+
+                raw_workout_def: Any = None
+                workout_id = act_meta.get("associatedWorkoutId") or act_meta.get("workoutId")
+                if not workout_id and (raw_typed or raw_steps):
+                    act_detail = _call_optional(
+                        lambda a=act_id: garmin_client.get_activity(str(a))
+                    )
+                    if isinstance(act_detail, dict):
+                        workout_id = (
+                            act_detail.get("associatedWorkoutId")
+                            or act_detail.get("workoutId")
+                        )
+                if workout_id:
+                    raw_workout_def = _call_optional(
+                        lambda wid=workout_id: garmin_client.get_workout_by_id(str(wid))
+                    )
+
+                structured_patch = _extract_structured_workout_patch(
+                    raw_typed,
+                    raw_steps,
+                    activity_meta=act_meta,
+                    workout_def=raw_workout_def,
+                )
+                if structured_patch:
+                    workouts_structured_found += 1
+
+            extra_fields: dict[str, str] = {}
+            if weather_patch:
+                extra_fields["weather"] = json.dumps(weather_patch)
+            if structured_patch:
+                extra_fields["structured_workout"] = json.dumps(structured_patch)
+
             resp = _upload_multipart_file(
                 session,
                 f"{base_url}/api/v1/ingest/workout",
                 filename,
                 raw_zip,
                 "application/zip",
-                extra_fields=extra_fields,
+                extra_fields=extra_fields or None,
             )
             if resp.status_code in (200, 201):
                 try:
@@ -596,14 +923,19 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     imported = int(up_json.get("inserted", 0))
                     skipped_dup = int(up_json.get("skippedDuplicate", 0))
                     weather_updated = int(up_json.get("weatherUpdated", 0))
+                    structured_updated = int(up_json.get("structuredUpdated", 0))
                     weather_errs = up_json.get("weatherErrors", [])
+                    structured_errs = up_json.get("structuredErrors", [])
                     if isinstance(weather_errs, list) and weather_errs:
                         print(f"Weather DB warnings for {act_id}: {weather_errs}", file=sys.stderr)
+                    if isinstance(structured_errs, list) and structured_errs:
+                        print(f"Structured workout DB warnings for {act_id}: {structured_errs}", file=sys.stderr)
                     if imported > 0:
                         workouts_uploaded += imported
                     elif skipped_dup > 0:
                         workouts_skipped_existing += skipped_dup
                         workouts_weather_backfilled += weather_updated
+                        workouts_structured_backfilled += structured_updated
                     else:
                         workouts_uploaded += 1
                 except Exception:
@@ -814,6 +1146,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     "workoutsSkippedExisting": workouts_skipped_existing,
                     "workoutsWeatherFound": workouts_weather_found,
                     "workoutsWeatherBackfilled": workouts_weather_backfilled,
+                    "workoutsStructuredFound": workouts_structured_found,
+                    "workoutsStructuredBackfilled": workouts_structured_backfilled,
                     "workoutsSkippedOversize": skipped_oversize,
                     "workoutFailures": workout_failures,
                     "biometricsUploaded": biometrics_uploaded,

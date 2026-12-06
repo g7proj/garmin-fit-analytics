@@ -6,6 +6,8 @@ import {
   type RecordMesg,
   type SessionMesg,
   type SetMesg,
+  type WorkoutMesg,
+  type WorkoutStepMesg,
 } from "@garmin/fitsdk";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
@@ -580,5 +582,198 @@ describe("ZIP Archive Sandbox & Multi-Format Dispatcher", () => {
       bytes: buildOutdoorRunningFitBytes(),
     });
     expect(singleDispatch.ok).toBe(true);
+  });
+
+  it("extracts FIT workoutMesg/workoutStepMesgs, maps intensity=interval to active, and merges Auto-Laps by wktStepIndex", async () => {
+    const enc = new Encoder();
+    const baseMs = Date.parse("2026-12-02T07:00:00.000Z");
+
+    const fileId: FileIdMesg = {
+      type: "activity",
+      manufacturer: "garmin",
+      timeCreated: new Date(baseMs),
+    };
+    enc.onMesg(Number(Profile.MesgNum["FILE_ID"]), fileId);
+
+    const workoutMesg: WorkoutMesg = {
+      wktName: "Kiprun 2x1000m",
+      sport: "running",
+      numValidSteps: 4,
+    };
+    enc.onMesg(Number(Profile.MesgNum["WORKOUT"]), workoutMesg);
+
+    const step0: WorkoutStepMesg = {
+      messageIndex: 0,
+      wktStepName: "Warmup",
+      intensity: "warmup",
+      durationType: "time",
+      durationValue: 600_000, // ms
+    };
+    const step1: WorkoutStepMesg = {
+      messageIndex: 1,
+      wktStepName: "1000m Threshold",
+      intensity: "interval",
+      durationType: "distance",
+      durationValue: 200_000, // cm (2000m)
+      targetType: "speed",
+      targetValue: 0,
+      customTargetValueLow: 4000, // 4.0 m/s -> 250 s/km
+      customTargetValueHigh: 4200, // 4.2 m/s -> 238 s/km
+    };
+    const step2: WorkoutStepMesg = {
+      messageIndex: 2,
+      wktStepName: "Rec HR",
+      intensity: "recovery",
+      durationType: "time",
+      durationValue: 90_000, // ms
+      targetType: "heartRate",
+      targetValue: 0,
+      customTargetValueLow: 220, // 120 bpm (100 offset)
+      customTargetValueHigh: 245, // 145 bpm
+    };
+    const step3: WorkoutStepMesg = {
+      messageIndex: 3,
+      wktStepName: "Cooldown",
+      intensity: "cooldown",
+      durationType: "time",
+      durationValue: 300_000,
+    };
+    enc.onMesg(Number(Profile.MesgNum["WORKOUT_STEP"]), step0);
+    enc.onMesg(Number(Profile.MesgNum["WORKOUT_STEP"]), step1);
+    enc.onMesg(Number(Profile.MesgNum["WORKOUT_STEP"]), step2);
+    enc.onMesg(Number(Profile.MesgNum["WORKOUT_STEP"]), step3);
+
+    // Warmup + Step 1 split across two Auto-Laps (both wktStepIndex=1) + Recovery (wktStepIndex=2) + Cooldown
+    const lapsToEncode: LapMesg[] = [
+      {
+        startTime: new Date(baseMs),
+        timestamp: new Date(baseMs + 600_000),
+        totalElapsedTime: 600,
+        totalTimerTime: 600,
+        totalDistance: 1800,
+        avgHeartRate: 138,
+        intensity: "warmup",
+        wktStepIndex: 0,
+      },
+      {
+        startTime: new Date(baseMs + 600_000),
+        timestamp: new Date(baseMs + 840_000),
+        totalElapsedTime: 240,
+        totalTimerTime: 240,
+        totalDistance: 1000,
+        avgHeartRate: 170,
+        maxHeartRate: 176,
+        intensity: "interval",
+        wktStepIndex: 1,
+      },
+      {
+        startTime: new Date(baseMs + 840_000),
+        timestamp: new Date(baseMs + 1_084_000),
+        totalElapsedTime: 244,
+        totalTimerTime: 244,
+        totalDistance: 1000,
+        avgHeartRate: 174,
+        maxHeartRate: 180,
+        intensity: "interval",
+        wktStepIndex: 1,
+      },
+      {
+        startTime: new Date(baseMs + 1_084_000),
+        timestamp: new Date(baseMs + 1_174_000),
+        totalElapsedTime: 90,
+        totalTimerTime: 90,
+        totalDistance: 200,
+        avgHeartRate: 145,
+        intensity: "recovery",
+        wktStepIndex: 2,
+      },
+      {
+        startTime: new Date(baseMs + 1_174_000),
+        timestamp: new Date(baseMs + 1_474_000),
+        totalElapsedTime: 300,
+        totalTimerTime: 300,
+        totalDistance: 900,
+        avgHeartRate: 140,
+        intensity: "cooldown",
+        wktStepIndex: 3,
+      },
+    ];
+    for (const lapMesg of lapsToEncode) {
+      enc.onMesg(Number(Profile.MesgNum["LAP"]), lapMesg);
+    }
+
+    const sessionMesg: SessionMesg = {
+      startTime: new Date(baseMs),
+      timestamp: new Date(baseMs + 1_474_000),
+      sport: "running",
+      subSport: "street",
+      totalElapsedTime: 1474,
+      totalTimerTime: 1474,
+      totalDistance: 4900,
+      avgHeartRate: 152,
+      maxHeartRate: 180,
+    };
+    enc.onMesg(Number(Profile.MesgNum["SESSION"]), sessionMesg);
+
+    const parsed = await parseFitWorkoutBytes(enc.close());
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.workout.title).toBe("Kiprun 2x1000m");
+    expect(parsed.workout.laps[1]?.intensity_type).toBe("active");
+    expect(parsed.workout.laps[1]?.wkt_step_index).toBe(1);
+    expect(parsed.workout.structured_workout?.source).toBe("fit_workout_steps");
+    expect(parsed.workout.structured_workout?.steps).toHaveLength(4);
+    const activeMerged = parsed.workout.structured_workout?.steps[1];
+    expect(activeMerged?.intensity_type).toBe("active");
+    expect(activeMerged?.distance_m).toBe(2000);
+    expect(activeMerged?.duration_sec).toBe(484);
+    expect(activeMerged?.target_type).toBe("pace");
+    expect(activeMerged?.target_pace_low_sec_per_km).toBe(238);
+    expect(activeMerged?.target_pace_high_sec_per_km).toBe(250);
+    const recStep = parsed.workout.structured_workout?.steps[2];
+    expect(recStep?.target_type).toBe("heart_rate");
+    expect(recStep?.target_hr_low_bpm).toBe(120);
+    expect(recStep?.target_hr_high_bpm).toBe(145);
+
+    // Warmup + cooldown FIT workout with no active step -> structured_workout null, title fallback kept
+    const passiveEnc = new Encoder();
+    passiveEnc.onMesg(Number(Profile.MesgNum["FILE_ID"]), fileId);
+    const passiveWkt: WorkoutMesg = {
+      wktName: "Recovery Mobility",
+      sport: "running",
+      numValidSteps: 2,
+    };
+    passiveEnc.onMesg(Number(Profile.MesgNum["WORKOUT"]), passiveWkt);
+    const passiveLaps: LapMesg[] = [
+      {
+        startTime: new Date(baseMs),
+        timestamp: new Date(baseMs + 300_000),
+        totalElapsedTime: 300,
+        totalTimerTime: 300,
+        totalDistance: 800,
+        intensity: "warmup",
+        wktStepIndex: 0,
+      },
+      {
+        startTime: new Date(baseMs + 300_000),
+        timestamp: new Date(baseMs + 600_000),
+        totalElapsedTime: 300,
+        totalTimerTime: 300,
+        totalDistance: 800,
+        intensity: "cooldown",
+        wktStepIndex: 1,
+      },
+    ];
+    for (const pl of passiveLaps) {
+      passiveEnc.onMesg(Number(Profile.MesgNum["LAP"]), pl);
+    }
+    passiveEnc.onMesg(Number(Profile.MesgNum["SESSION"]), sessionMesg);
+    const passiveParsed = await parseFitWorkoutBytes(passiveEnc.close());
+    expect(passiveParsed.ok).toBe(true);
+    if (passiveParsed.ok) {
+      expect(passiveParsed.workout.title).toBe("Recovery Mobility");
+      expect(passiveParsed.workout.structured_workout).toBeNull();
+    }
   });
 });

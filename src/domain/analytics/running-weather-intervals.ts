@@ -1,17 +1,20 @@
 /**
  * Advanced Running Analytics: Heat & Humidity Normalization (Heat-Adjusted Pace & EF)
- * and Automatic Interval / Repeat Detection from structured laps or 1Hz velocity streams
- * (Layer 2: Core Biometrics & Analytics Domain).
+ * and Automatic Interval / Repeat Detection from Garmin/Kiprun structured workouts,
+ * structured laps, or 1Hz velocity streams (Layer 2: Core Biometrics & Analytics Domain).
  */
 
 import { computeAerobicEfficiencyFactor } from "@/domain/analytics/correlation-forecast";
 import type {
+  LapIntensity,
   ParsedLapDto,
   ParsedWorkoutDto,
   ParsedWorkoutStreamsDto,
+  StructuredWorkoutTargetType,
 } from "@/domain/ingestion/workout-dto";
 
 export type HeatLoadBand = "optimal" | "mild" | "moderate" | "high" | "extreme";
+export type IntervalTargetCompliance = "in_target" | "too_fast" | "too_slow";
 
 export interface HeatAdjustedMetrics {
   readonly temp_c: number;
@@ -35,10 +38,21 @@ export interface DetectedRunIntervalRep {
   readonly maxHrBpm: number | null;
   readonly recoveryDurationSec: number | null;
   readonly hrr60Bpm: number | null;
+  readonly stepName: string | null;
+  readonly plannedDurationSec: number | null;
+  readonly plannedDistanceM: number | null;
+  readonly targetType: StructuredWorkoutTargetType | null;
+  readonly targetPaceLowSecPerKm: number | null;
+  readonly targetPaceHighSecPerKm: number | null;
+  readonly targetHrLowBpm: number | null;
+  readonly targetHrHighBpm: number | null;
+  readonly targetCompliance: IntervalTargetCompliance | null;
 }
 
 export interface RunIntervalAnalysis {
-  readonly source: "structured_laps" | "stream_velocity";
+  readonly source: "workout_steps" | "structured_laps" | "stream_velocity";
+  readonly workoutName: string | null;
+  readonly isUniformStructure: boolean;
   readonly summaryLabel: string;
   readonly repCount: number;
   readonly totalWorkDistance_m: number;
@@ -47,6 +61,8 @@ export interface RunIntervalAnalysis {
   readonly fastestWorkPaceSecPerKm: number | null;
   readonly slowestWorkPaceSecPerKm: number | null;
   readonly paceFadePct: number | null;
+  readonly targetCompliancePct: number | null;
+  readonly targetEvaluatedCount: number;
   readonly avgWorkHrBpm: number | null;
   readonly avgHrr60Bpm: number | null;
   readonly reps: readonly DetectedRunIntervalRep[];
@@ -203,31 +219,129 @@ function computeHrr60FromStream(
   return Math.max(0, Math.round(endHr - recoveryHr));
 }
 
-function formatSummaryLabel(reps: readonly DetectedRunIntervalRep[]): string {
+function formatCompactDuration(totalSec: number): string {
+  const rounded = Math.max(1, Math.round(totalSec));
+  const mins = Math.floor(rounded / 60);
+  const secs = rounded % 60;
+  if (mins > 0 && secs === 0) return `${mins}'`;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+function formatRepToken(rep: DetectedRunIntervalRep): string {
+  if (rep.plannedDistanceM !== null) {
+    return `${Math.round(rep.plannedDistanceM)}m`;
+  }
+  if (rep.plannedDurationSec !== null) {
+    return formatCompactDuration(rep.plannedDurationSec);
+  }
+  const step = rep.distance_m >= 800 ? 100 : 50;
+  return `${Math.round(rep.distance_m / step) * step}m`;
+}
+
+function analyzeStructureAndLabel(reps: readonly DetectedRunIntervalRep[]): {
+  isUniformStructure: boolean;
+  summaryLabel: string;
+} {
   const count = reps.length;
   const distances = reps.map((r) => r.distance_m).sort((a, b) => a - b);
   const medianDist = quantile(distances, 0.5);
 
   const uniformDist =
-    medianDist >= 150 &&
+    medianDist >= 100 &&
     distances.every((d) => Math.abs(d - medianDist) / medianDist <= 0.14);
 
   if (uniformDist) {
     const step = medianDist >= 800 ? 100 : 50;
     const roundedDist = Math.round(medianDist / step) * step;
-    return `${count} × ${roundedDist}m`;
+    return { isUniformStructure: true, summaryLabel: `${count} × ${roundedDist}m` };
   }
 
   const durations = reps.map((r) => r.duration_sec).sort((a, b) => a - b);
   const medianDur = Math.round(quantile(durations, 0.5));
-  const mins = Math.floor(medianDur / 60);
-  const secs = medianDur % 60;
-  return `${count} × ${mins}:${String(secs).padStart(2, "0")}`;
+  const uniformDur =
+    medianDur >= 20 &&
+    durations.every((d) => Math.abs(d - medianDur) / medianDur <= 0.14);
+
+  if (uniformDur) {
+    return {
+      isUniformStructure: true,
+      summaryLabel: `${count} × ${formatCompactDuration(medianDur)}`,
+    };
+  }
+
+  const groups: { token: string; count: number }[] = [];
+  for (const rep of reps) {
+    const token = formatRepToken(rep);
+    const prev = groups[groups.length - 1];
+    if (prev && prev.token === token) {
+      prev.count += 1;
+    } else {
+      groups.push({ token, count: 1 });
+    }
+  }
+
+  const allSingletons = groups.every((g) => g.count === 1);
+  if (allSingletons) {
+    const head = groups.slice(0, 5).map((g) => g.token);
+    const suffix = groups.length > 5 ? ` / … (${count})` : "";
+    return {
+      isUniformStructure: false,
+      summaryLabel: `${head.join(" / ")}${suffix}`,
+    };
+  }
+
+  const head = groups.slice(0, 4).map((g) => `${g.count}×${g.token}`);
+  const suffix = groups.length > 4 ? " + …" : "";
+  return {
+    isUniformStructure: false,
+    summaryLabel: `${head.join(" + ")}${suffix}`,
+  };
+}
+
+function evaluateTargetCompliance(params: {
+  readonly paceSecPerKm: number | null;
+  readonly avgHrBpm: number | null;
+  readonly targetPaceLowSecPerKm: number | null;
+  readonly targetPaceHighSecPerKm: number | null;
+  readonly targetHrLowBpm: number | null;
+  readonly targetHrHighBpm: number | null;
+}): IntervalTargetCompliance | null {
+  const {
+    paceSecPerKm,
+    avgHrBpm,
+    targetPaceLowSecPerKm,
+    targetPaceHighSecPerKm,
+    targetHrLowBpm,
+    targetHrHighBpm,
+  } = params;
+
+  if (
+    targetPaceLowSecPerKm !== null &&
+    targetPaceHighSecPerKm !== null &&
+    paceSecPerKm !== null
+  ) {
+    if (paceSecPerKm < targetPaceLowSecPerKm) return "too_fast";
+    if (paceSecPerKm > targetPaceHighSecPerKm) return "too_slow";
+    return "in_target";
+  }
+
+  if (
+    targetHrLowBpm !== null &&
+    targetHrHighBpm !== null &&
+    avgHrBpm !== null
+  ) {
+    if (avgHrBpm > targetHrHighBpm) return "too_fast";
+    if (avgHrBpm < targetHrLowBpm) return "too_slow";
+    return "in_target";
+  }
+
+  return null;
 }
 
 function buildIntervalSummary(
   source: RunIntervalAnalysis["source"],
   reps: readonly DetectedRunIntervalRep[],
+  workoutName: string | null = null,
 ): RunIntervalAnalysis {
   const totalWorkDistance_m = Math.round(reps.reduce((acc, r) => acc + r.distance_m, 0));
   const totalWorkDuration_sec = Math.round(reps.reduce((acc, r) => acc + r.duration_sec, 0));
@@ -241,19 +355,37 @@ function buildIntervalSummary(
   const fastestWorkPaceSecPerKm = validPaces.length > 0 ? Math.min(...validPaces) : null;
   const slowestWorkPaceSecPerKm = validPaces.length > 0 ? Math.max(...validPaces) : null;
 
-  const mid = Math.floor(reps.length / 2);
-  const firstHalf = reps.slice(0, mid);
-  const secondHalf = reps.slice(mid);
-  const halfPace = (slice: readonly DetectedRunIntervalRep[]): number => {
-    const dist = slice.reduce((acc, r) => acc + r.distance_m, 0);
-    const dur = slice.reduce((acc, r) => acc + r.duration_sec, 0);
-    return dur / (dist / 1000);
-  };
-  const p1 = halfPace(firstHalf);
-  const p2 = halfPace(secondHalf);
-  const paceFadePct = roundTo(((p2 - p1) / p1) * 100, 1);
+  const { isUniformStructure, summaryLabel } = analyzeStructureAndLabel(reps);
 
-  const hrReps = reps.filter((r): r is DetectedRunIntervalRep & { avgHrBpm: number } => r.avgHrBpm !== null);
+  let paceFadePct: number | null = null;
+  if (isUniformStructure) {
+    const mid = Math.floor(reps.length / 2);
+    const firstHalf = reps.slice(0, mid);
+    const secondHalf = reps.slice(mid);
+    const halfPace = (slice: readonly DetectedRunIntervalRep[]): number => {
+      const dist = slice.reduce((acc, r) => acc + r.distance_m, 0);
+      const dur = slice.reduce((acc, r) => acc + r.duration_sec, 0);
+      return dur / (dist / 1000);
+    };
+    const p1 = halfPace(firstHalf);
+    const p2 = halfPace(secondHalf);
+    paceFadePct = roundTo(((p2 - p1) / p1) * 100, 1);
+  }
+
+  const evaluated = reps.filter((r) => r.targetCompliance !== null);
+  const targetEvaluatedCount = evaluated.length;
+  const targetCompliancePct =
+    targetEvaluatedCount > 0
+      ? Math.round(
+          (evaluated.filter((r) => r.targetCompliance === "in_target").length /
+            targetEvaluatedCount) *
+            100,
+        )
+      : null;
+
+  const hrReps = reps.filter(
+    (r): r is DetectedRunIntervalRep & { avgHrBpm: number } => r.avgHrBpm !== null,
+  );
   const avgWorkHrBpm =
     hrReps.length > 0
       ? Math.round(hrReps.reduce((acc, r) => acc + r.avgHrBpm, 0) / hrReps.length)
@@ -269,7 +401,9 @@ function buildIntervalSummary(
 
   return {
     source,
-    summaryLabel: formatSummaryLabel(reps),
+    workoutName,
+    isUniformStructure,
+    summaryLabel,
     repCount: reps.length,
     totalWorkDistance_m,
     totalWorkDuration_sec,
@@ -277,17 +411,211 @@ function buildIntervalSummary(
     fastestWorkPaceSecPerKm,
     slowestWorkPaceSecPerKm,
     paceFadePct,
+    targetCompliancePct,
+    targetEvaluatedCount,
     avgWorkHrBpm,
     avgHrr60Bpm,
     reps,
   };
 }
 
-function getLapSpeedMps(lap: ParsedLapDto): number {
-  if (lap.avg_speed_mps !== null && lap.avg_speed_mps > 0) {
-    return lap.avg_speed_mps;
+function makeUnTargetedRep(
+  base: Omit<
+    DetectedRunIntervalRep,
+    | "stepName"
+    | "plannedDurationSec"
+    | "plannedDistanceM"
+    | "targetType"
+    | "targetPaceLowSecPerKm"
+    | "targetPaceHighSecPerKm"
+    | "targetHrLowBpm"
+    | "targetHrHighBpm"
+    | "targetCompliance"
+  >,
+): DetectedRunIntervalRep {
+  return {
+    ...base,
+    stepName: null,
+    plannedDurationSec: null,
+    plannedDistanceM: null,
+    targetType: null,
+    targetPaceLowSecPerKm: null,
+    targetPaceHighSecPerKm: null,
+    targetHrLowBpm: null,
+    targetHrHighBpm: null,
+    targetCompliance: null,
+  };
+}
+
+function detectFromStructuredWorkout(
+  workout: ParsedWorkoutDto,
+  streams?: ParsedWorkoutStreamsDto | null,
+): RunIntervalAnalysis | null {
+  const sw = workout.structured_workout;
+  if (!sw || sw.steps.length < 2) return null;
+
+  let cumSec = 0;
+  const stepsWithEnd = sw.steps.map((step) => {
+    cumSec += Math.max(0, Math.round(step.duration_sec));
+    return { step, endOffsetSec: cumSec };
+  });
+
+  const core = stepsWithEnd.filter(
+    (entry) =>
+      entry.step.intensity_type !== "warmup" &&
+      entry.step.intensity_type !== "cooldown" &&
+      entry.step.duration_sec >= 10,
+  );
+  if (core.length < 2) return null;
+
+  const isWorkStep = (s: (typeof core)[number]["step"]): boolean =>
+    s.intensity_type === "active" && s.duration_sec >= 15 && s.distance_m >= 50;
+
+  const reps: DetectedRunIntervalRep[] = [];
+  for (let i = 0; i < core.length; i += 1) {
+    const curr = core[i];
+    if (!curr || !isWorkStep(curr.step)) continue;
+
+    let recSec = 0;
+    let j = i + 1;
+    while (j < core.length) {
+      const next = core[j];
+      if (!next || isWorkStep(next.step)) break;
+      recSec += Math.round(next.step.duration_sec);
+      j += 1;
+    }
+
+    const s = curr.step;
+    const rawSpeed = s.avg_speed_mps ?? 0;
+    const speedMps = rawSpeed > 0 ? rawSpeed : s.distance_m / s.duration_sec;
+    const paceSecPerKm = speedMps > 0.5 ? Math.round(1000 / speedMps) : null;
+    const avgHrBpm = s.avg_hr_bpm ?? null;
+    const targetPaceLowSecPerKm = s.target_pace_low_sec_per_km ?? null;
+    const targetPaceHighSecPerKm = s.target_pace_high_sec_per_km ?? null;
+    const targetHrLowBpm = s.target_hr_low_bpm ?? null;
+    const targetHrHighBpm = s.target_hr_high_bpm ?? null;
+
+    const hrr60Bpm =
+      recSec >= 55 ? computeHrr60FromStream(streams, curr.endOffsetSec) : null;
+
+    reps.push({
+      repIndex: reps.length + 1,
+      distance_m: Math.round(s.distance_m),
+      duration_sec: Math.round(s.duration_sec),
+      paceSecPerKm,
+      avgHrBpm,
+      maxHrBpm: s.max_hr_bpm ?? null,
+      recoveryDurationSec: recSec > 0 ? recSec : null,
+      hrr60Bpm,
+      stepName: s.step_name ?? null,
+      plannedDurationSec: s.planned_duration_sec ?? null,
+      plannedDistanceM: s.planned_distance_m ?? null,
+      targetType: s.target_type ?? null,
+      targetPaceLowSecPerKm,
+      targetPaceHighSecPerKm,
+      targetHrLowBpm,
+      targetHrHighBpm,
+      targetCompliance: evaluateTargetCompliance({
+        paceSecPerKm,
+        avgHrBpm,
+        targetPaceLowSecPerKm,
+        targetPaceHighSecPerKm,
+        targetHrLowBpm,
+        targetHrHighBpm,
+      }),
+    });
   }
-  return lap.duration_sec > 0 ? lap.distance_m / lap.duration_sec : 0;
+
+  return reps.length >= 2
+    ? buildIntervalSummary("workout_steps", reps, sw.workout_name ?? workout.title)
+    : null;
+}
+
+interface MergedLapEntry {
+  readonly duration_sec: number;
+  readonly distance_m: number;
+  readonly avg_speed_mps: number | null;
+  readonly avg_hr_bpm: number | null;
+  readonly max_hr_bpm: number | null;
+  readonly intensity_type: LapIntensity;
+  readonly wkt_step_index: number | null;
+  readonly endOffsetSec: number;
+}
+
+function mergeConsecutiveLapsByStep(laps: readonly ParsedLapDto[]): MergedLapEntry[] {
+  const merged: {
+    duration_sec: number;
+    distance_m: number;
+    hrWeightedSum: number;
+    hrWeightSec: number;
+    max_hr_bpm: number | null;
+    intensity_type: LapIntensity;
+    wkt_step_index: number | null;
+    endOffsetSec: number;
+    explicitSpeed: number | null;
+    lapCount: number;
+  }[] = [];
+
+  let cumSec = 0;
+  for (const lap of laps) {
+    const dur = Math.max(0, Math.round(lap.duration_sec));
+    cumSec += dur;
+    const stepIdx = lap.wkt_step_index ?? null;
+    const prev = merged[merged.length - 1];
+    const weight = lap.duration_sec > 0 ? lap.duration_sec : 1;
+
+    if (prev && stepIdx !== null && prev.wkt_step_index === stepIdx) {
+      prev.duration_sec += lap.duration_sec;
+      prev.distance_m += lap.distance_m;
+      if (lap.avg_hr_bpm !== null) {
+        prev.hrWeightedSum += lap.avg_hr_bpm * weight;
+        prev.hrWeightSec += weight;
+      }
+      if (lap.max_hr_bpm !== null) {
+        prev.max_hr_bpm =
+          prev.max_hr_bpm === null ? lap.max_hr_bpm : Math.max(prev.max_hr_bpm, lap.max_hr_bpm);
+      }
+      prev.endOffsetSec = cumSec;
+      prev.explicitSpeed = null;
+      prev.lapCount += 1;
+    } else {
+      merged.push({
+        duration_sec: lap.duration_sec,
+        distance_m: lap.distance_m,
+        hrWeightedSum: lap.avg_hr_bpm !== null ? lap.avg_hr_bpm * weight : 0,
+        hrWeightSec: lap.avg_hr_bpm !== null ? weight : 0,
+        max_hr_bpm: lap.max_hr_bpm,
+        intensity_type: lap.intensity_type,
+        wkt_step_index: stepIdx,
+        endOffsetSec: cumSec,
+        explicitSpeed: lap.avg_speed_mps,
+        lapCount: 1,
+      });
+    }
+  }
+
+  return merged.map((m) => ({
+    duration_sec: m.duration_sec,
+    distance_m: m.distance_m,
+    avg_speed_mps:
+      m.lapCount === 1 && m.explicitSpeed !== null
+        ? m.explicitSpeed
+        : m.duration_sec > 0
+          ? m.distance_m / m.duration_sec
+          : null,
+    avg_hr_bpm: m.hrWeightSec > 0 ? Math.round(m.hrWeightedSum / m.hrWeightSec) : null,
+    max_hr_bpm: m.max_hr_bpm,
+    intensity_type: m.intensity_type,
+    wkt_step_index: m.wkt_step_index,
+    endOffsetSec: m.endOffsetSec,
+  }));
+}
+
+function getMergedLapSpeed(entry: MergedLapEntry): number {
+  if (entry.avg_speed_mps !== null && entry.avg_speed_mps > 0) {
+    return entry.avg_speed_mps;
+  }
+  return entry.duration_sec > 0 ? entry.distance_m / entry.duration_sec : 0;
 }
 
 function detectFromStructuredLaps(
@@ -296,42 +624,34 @@ function detectFromStructuredLaps(
 ): RunIntervalAnalysis | null {
   if (workout.laps.length < 3) return null;
 
-  // Build cumulative end offsets across original laps to locate stream HRR
-  const lapWithEnd: { lap: ParsedLapDto; endOffsetSec: number }[] = [];
-  let cumSec = 0;
-  for (const lap of workout.laps) {
-    cumSec += Math.max(0, Math.round(lap.duration_sec));
-    lapWithEnd.push({ lap, endOffsetSec: cumSec });
-  }
-
-  const core = lapWithEnd.filter(
+  const mergedLaps = mergeConsecutiveLapsByStep(workout.laps);
+  const core = mergedLaps.filter(
     (entry) =>
-      entry.lap.intensity_type !== "warmup" &&
-      entry.lap.intensity_type !== "cooldown" &&
-      entry.lap.duration_sec >= 10,
+      entry.intensity_type !== "warmup" &&
+      entry.intensity_type !== "cooldown" &&
+      entry.duration_sec >= 10,
   );
   if (core.length < 3) return null;
 
-  const isRestType = (t: ParsedLapDto["intensity_type"]): boolean =>
-    t === "rest" || t === "recovery";
+  const isRestType = (t: LapIntensity): boolean => t === "rest" || t === "recovery";
 
   const activeExplicit = core.filter(
     (e) =>
-      e.lap.intensity_type === "active" &&
-      e.lap.duration_sec >= 25 &&
-      e.lap.distance_m >= 150,
+      e.intensity_type === "active" &&
+      e.duration_sec >= 20 &&
+      e.distance_m >= 80,
   );
-  const restExplicit = core.filter((e) => isRestType(e.lap.intensity_type));
+  const restExplicit = core.filter((e) => isRestType(e.intensity_type));
 
-  let isWorkLap: (e: { lap: ParsedLapDto; endOffsetSec: number }) => boolean;
+  let isWorkLap: (e: MergedLapEntry) => boolean;
   if (activeExplicit.length >= 2 && restExplicit.length >= 1) {
     isWorkLap = (e) =>
-      e.lap.intensity_type === "active" &&
-      e.lap.duration_sec >= 25 &&
-      e.lap.distance_m >= 150;
+      e.intensity_type === "active" &&
+      e.duration_sec >= 20 &&
+      e.distance_m >= 80;
   } else {
     const speeds = core
-      .map((e) => getLapSpeedMps(e.lap))
+      .map((e) => getMergedLapSpeed(e))
       .filter((s) => s > 0.5)
       .sort((a, b) => a - b);
     if (speeds.length < 3) return null;
@@ -341,18 +661,18 @@ function detectFromStructuredLaps(
     const fastThreshold = (lowSpeed + highSpeed) / 2;
     const candidateFast = core.filter(
       (e) =>
-        e.lap.duration_sec >= 25 &&
-        e.lap.distance_m >= 150 &&
-        getLapSpeedMps(e.lap) >= fastThreshold,
+        e.duration_sec >= 20 &&
+        e.distance_m >= 80 &&
+        getMergedLapSpeed(e) >= fastThreshold,
     );
-    const candidateSlow = core.filter((e) => getLapSpeedMps(e.lap) < fastThreshold);
+    const candidateSlow = core.filter((e) => getMergedLapSpeed(e) < fastThreshold);
     if (candidateFast.length < 2 || candidateSlow.length < 1) {
       return null;
     }
     isWorkLap = (e) =>
-      e.lap.duration_sec >= 25 &&
-      e.lap.distance_m >= 150 &&
-      getLapSpeedMps(e.lap) >= fastThreshold;
+      e.duration_sec >= 20 &&
+      e.distance_m >= 80 &&
+      getMergedLapSpeed(e) >= fastThreshold;
   }
 
   const reps: DetectedRunIntervalRep[] = [];
@@ -365,32 +685,37 @@ function detectFromStructuredLaps(
     while (j < core.length) {
       const next = core[j];
       if (!next || isWorkLap(next)) break;
-      recSec += Math.round(next.lap.duration_sec);
+      recSec += Math.round(next.duration_sec);
       j += 1;
     }
 
-    const lapSpeed = getLapSpeedMps(curr.lap);
+    const lapSpeed = getMergedLapSpeed(curr);
     const paceSecPerKm = lapSpeed > 0.5 ? Math.round(1000 / lapSpeed) : null;
     const hrr60Bpm =
       recSec >= 55 ? computeHrr60FromStream(streams, curr.endOffsetSec) : null;
 
-    reps.push({
-      repIndex: reps.length + 1,
-      distance_m: Math.round(curr.lap.distance_m),
-      duration_sec: Math.round(curr.lap.duration_sec),
-      paceSecPerKm,
-      avgHrBpm: curr.lap.avg_hr_bpm,
-      maxHrBpm: curr.lap.max_hr_bpm,
-      recoveryDurationSec: recSec > 0 ? recSec : null,
-      hrr60Bpm,
-    });
+    reps.push(
+      makeUnTargetedRep({
+        repIndex: reps.length + 1,
+        distance_m: Math.round(curr.distance_m),
+        duration_sec: Math.round(curr.duration_sec),
+        paceSecPerKm,
+        avgHrBpm: curr.avg_hr_bpm,
+        maxHrBpm: curr.max_hr_bpm,
+        recoveryDurationSec: recSec > 0 ? recSec : null,
+        hrr60Bpm,
+      }),
+    );
   }
 
-  return reps.length >= 2 ? buildIntervalSummary("structured_laps", reps) : null;
+  return reps.length >= 2
+    ? buildIntervalSummary("structured_laps", reps, workout.title)
+    : null;
 }
 
 function detectFromStreamVelocity(
   streams: ParsedWorkoutStreamsDto | null | undefined,
+  workoutTitle: string | null = null,
 ): RunIntervalAnalysis | null {
   if (
     !streams?.speed_mps ||
@@ -536,7 +861,7 @@ function detectFromStreamVelocity(
         ? computeHrr60FromStream(streams, seg.endSec)
         : null;
 
-    return {
+    return makeUnTargetedRep({
       repIndex: idx + 1,
       distance_m: Math.round(dist),
       duration_sec: durSec,
@@ -545,20 +870,24 @@ function detectFromStreamVelocity(
       maxHrBpm: maxHr,
       recoveryDurationSec,
       hrr60Bpm,
-    };
+    });
   });
 
-  return buildIntervalSummary("stream_velocity", reps);
+  return buildIntervalSummary("stream_velocity", reps, workoutTitle);
 }
 
 /**
- * Automatically detects structured running intervals / repeats from either
- * workout laps (active + recovery splits) or 1Hz velocity streams, returning `null`
- * for steady continuous runs to avoid false positives.
+ * Automatically detects structured running intervals / repeats from structured workout steps
+ * (Priority 0), merged Garmin laps (Priority 1), or 1Hz velocity streams (Priority 2),
+ * returning `null` for steady continuous runs to avoid false positives.
  */
 export function detectRunIntervals(
   workout: ParsedWorkoutDto,
   streams?: ParsedWorkoutStreamsDto | null,
 ): RunIntervalAnalysis | null {
-  return detectFromStructuredLaps(workout, streams) ?? detectFromStreamVelocity(streams);
+  return (
+    detectFromStructuredWorkout(workout, streams) ??
+    detectFromStructuredLaps(workout, streams) ??
+    detectFromStreamVelocity(streams, workout.title)
+  );
 }
