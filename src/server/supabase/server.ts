@@ -1,10 +1,35 @@
 import { type CookieOptions, createServerClient } from "@supabase/ssr";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { assertNotServiceRoleKey } from "@/domain/auth/key-guard";
 import { getRuntimeEnv } from "@/server/config/env";
 import type { Database } from "@/server/db/database.types";
 
 export type RlsServerClient = ReturnType<typeof createServerClient<Database>>;
+
+/**
+ * Creates a stateless `anon` Supabase client for executing strictly scoped RPC calls
+ * (such as token-authenticated webhook ingestion) without `service_role` credentials.
+ */
+export function createAnonRpcClient(): SupabaseClient<Database> | null {
+  const env = getRuntimeEnv();
+  if (!env.NEXT_PUBLIC_SUPABASE_URL || !env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    return null;
+  }
+
+  assertNotServiceRoleKey(env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+
+  return createClient<Database>(
+    env.NEXT_PUBLIC_SUPABASE_URL,
+    env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    },
+  );
+}
 
 /**
  * Creates a request-scoped Supabase Server Client bound to the caller's session cookies.

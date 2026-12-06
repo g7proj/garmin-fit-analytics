@@ -1,0 +1,166 @@
+import { describe, expect, it } from "vitest";
+import {
+  extractIngestTokenFromHeaders,
+  MAX_HEALTH_CONNECT_ENTRIES,
+  parseHealthConnectPayload,
+} from "@/domain/ingestion/health-connect-parser";
+
+describe("parseHealthConnectPayload", () => {
+  it("decodes HC Webhook / Life Dashboard weight and body fat arrays and merges same-day entries", () => {
+    const payload = {
+      timestamp: "2026-12-06T08:00:00Z",
+      weight: [
+        { kg: 74.8, time: "2026-12-06T06:45:00Z" },
+        { kg: 74.5, time: "2026-12-06T07:15:00Z" },
+      ],
+      body_fat: [{ percentage: 12.4, time: "2026-12-06T07:10:00Z" }],
+    };
+
+    const res = parseHealthConnectPayload(payload, "Europe/Rome");
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.entries).toHaveLength(1);
+    expect(res.entries[0]).toEqual({
+      calendar_date: null,
+      measured_at: "2026-12-06T07:15:00.000Z",
+      body_mass_kg: 74.5,
+      body_fat_pct: 12.4,
+    });
+  });
+
+  it("supports nested data wrappers and Android Health Connect SDK weight/percentage shapes", () => {
+    const payload = {
+      data: {
+        weight: [
+          {
+            weight: { inKilograms: 75.15 },
+            startTime: "2026-12-04T06:30:00Z",
+          },
+          {
+            weight: { inGrams: 74_900 },
+            time: "2026-12-05T06:30:00Z",
+          },
+          {
+            weight: { inPounds: 165.35 },
+            time: "2026-12-06T06:30:00Z",
+          },
+        ],
+        bodyFat: [
+          {
+            percentage: { value: 13.1 },
+            time: "2026-12-05T06:30:00Z",
+          },
+        ],
+      },
+    };
+
+    const res = parseHealthConnectPayload(payload, "UTC");
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.entries).toHaveLength(3);
+    expect(res.entries[0]?.body_mass_kg).toBe(75.15);
+    expect(res.entries[1]?.body_mass_kg).toBe(74.9);
+    expect(res.entries[1]?.body_fat_pct).toBe(13.1);
+    expect(res.entries[2]?.body_mass_kg).toBe(75.0);
+  });
+
+  it("supports flat MacroDroid/Tasker payloads, lbs/grams conversion, and batch arrays", () => {
+    const flatRes = parseHealthConnectPayload({
+      calendar_date: "2026-12-06",
+      weight_kg: "74.2",
+      body_fat_pct: "12.2",
+    });
+    expect(flatRes.ok).toBe(true);
+    if (flatRes.ok) {
+      expect(flatRes.entries[0]).toEqual({
+        calendar_date: "2026-12-06",
+        measured_at: null,
+        body_mass_kg: 74.2,
+        body_fat_pct: 12.2,
+      });
+    }
+
+    const batchRes = parseHealthConnectPayload({
+      measurements: [
+        { date: "2026-12-01", weightGrams: 74_600 },
+        { date: "2026-12-02", lbs: 164.0, bodyFat: 12.5 },
+        { date: "2026-12-03", weight: 74_300 },
+      ],
+    });
+    expect(batchRes.ok).toBe(true);
+    if (batchRes.ok) {
+      expect(batchRes.entries).toHaveLength(3);
+      expect(batchRes.entries[0]?.body_mass_kg).toBe(74.6);
+      expect(batchRes.entries[1]?.body_mass_kg).toBe(74.39);
+      expect(batchRes.entries[1]?.body_fat_pct).toBe(12.5);
+      expect(batchRes.entries[2]?.body_mass_kg).toBe(74.3);
+    }
+
+    const topArrayRes = parseHealthConnectPayload([
+      { weight: 74.0, time: 1_765_000_000 },
+      { body_fat: 12.0, time: 1_765_000_600 },
+    ]);
+    expect(topArrayRes.ok).toBe(true);
+    if (topArrayRes.ok) {
+      expect(topArrayRes.entries).toHaveLength(1);
+      expect(topArrayRes.entries[0]?.body_mass_kg).toBe(74.0);
+      expect(topArrayRes.entries[0]?.body_fat_pct).toBe(12.0);
+    }
+
+    const dataArrayRes = parseHealthConnectPayload({
+      timestamp: "2026-12-06T07:00:00Z",
+      data: [{ kg: 73.8 }],
+    });
+    expect(dataArrayRes.ok).toBe(true);
+    if (dataArrayRes.ok) {
+      expect(dataArrayRes.entries[0]?.measured_at).toBe("2026-12-06T07:00:00.000Z");
+      expect(dataArrayRes.entries[0]?.body_mass_kg).toBe(73.8);
+    }
+  });
+
+  it("keeps latest timestamp values while preserving earlier fields on same day", () => {
+    const res = parseHealthConnectPayload([
+      { calendarDate: "2026-12-06", time: "2026-12-06T08:00:00Z", weight_kg: 74.1 },
+      { calendarDate: "2026-12-06", time: "2026-12-06T07:00:00Z", body_fat: 12.1 },
+    ]);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.entries).toHaveLength(1);
+    expect(res.entries[0]?.body_mass_kg).toBe(74.1);
+    expect(res.entries[0]?.body_fat_pct).toBe(12.1);
+  });
+
+  it("rejects empty payloads, implausible measurements, and oversized batches", () => {
+    expect(parseHealthConnectPayload(null)).toMatchObject({
+      ok: false,
+      errorCode: "EMPTY_PAYLOAD",
+    });
+    expect(parseHealthConnectPayload([])).toMatchObject({
+      ok: false,
+      errorCode: "EMPTY_PAYLOAD",
+    });
+    expect(parseHealthConnectPayload({ weight_kg: 5, body_fat_pct: 95 })).toMatchObject({
+      ok: false,
+      errorCode: "NO_MEASUREMENTS_FOUND",
+    });
+
+    const oversized = Array.from({ length: MAX_HEALTH_CONNECT_ENTRIES + 1 }, () => ({
+      weight_kg: 74.0,
+    }));
+    expect(parseHealthConnectPayload(oversized)).toMatchObject({
+      ok: false,
+      errorCode: "TOO_MANY_ENTRIES",
+    });
+  });
+});
+
+describe("extractIngestTokenFromHeaders", () => {
+  it("extracts valid Bearer or custom webhook tokens and rejects malformed ones", () => {
+    const valid = "gfa_hc_0123456789abcdef0123456789abcdef";
+    expect(extractIngestTokenFromHeaders(`Bearer ${valid}`, null)).toBe(valid);
+    expect(extractIngestTokenFromHeaders(null, `  ${valid}  `)).toBe(valid);
+    expect(extractIngestTokenFromHeaders("Bearer too-short", null)).toBeNull();
+    expect(extractIngestTokenFromHeaders(null, "has spaces in token string")).toBeNull();
+    expect(extractIngestTokenFromHeaders(null, null)).toBeNull();
+  });
+});

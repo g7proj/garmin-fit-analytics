@@ -894,6 +894,7 @@ export function TelemetryInspector() {
         workouts={data.workouts}
         sleepRecords={data.sleepRecords}
         dailyBiometrics={data.dailyBiometrics}
+        isAuthenticatedDb={isAuthenticatedDb}
         locale={locale}
         dict={dict}
       />

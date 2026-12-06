@@ -4,7 +4,7 @@ Production-grade, open-source, self-hosted multi-sport and biometric analytics p
 
 ## Core Capabilities
 
-- **Multi-Format Garmin Ingestion & Cloud Sync:** Native decoding of Garmin `.fit`, `.tcx`, `.gpx`, `.zip` archives, and Garmin Connect wellness JSON/CSV exports with SHA-256 deduplication, weather enrichment, and an optional in-app Garmin Connect sync button (`workflow_dispatch`).
+- **Multi-Format Garmin Ingestion & Cloud Sync:** Native decoding of Garmin `.fit`, `.tcx`, `.gpx`, `.zip` archives, and Garmin Connect wellness JSON/CSV exports (including daily body weight and body composition weigh-ins) with SHA-256 deduplication, weather enrichment, an optional in-app Garmin Connect sync button (`workflow_dispatch`), and a token-authenticated Android Health Connect webhook (`/api/v1/ingest/health-connect`).
 - **Hybrid Training Analytics:** Unified tracking of running splits/pace/power/TRIMP and interactive intra-run `workout_streams` timelines (pace, HR, elevation, cadence, power) alongside weightlifting sets, reps, load, e1RM, and session Volume Load ($\text{sets} \times \text{reps} \times \text{load}$).
 - **Sleep Architecture & Exploratory Respiratory Screening:** Daily tracking plus synchronized intra-night sleep streams (`SpO₂`, HR, respiration, actigraphy movement, HRV) overlaid onto the sleep hypnogram with toggleable layers, multi-night `eODI₃` trends, and multi-signal respiratory event screening (`eODI₃`/`eODI₄`, `T90`, `CVHR` — exploratory screening only, not a clinical diagnosis).
 - **Systemic Recovery & Unified Navigation:** Rolling baselines for Sleep Score, Resting HR, overnight HRV (rMSSD), Stress, Body Battery, VO2Max, and LTHR, with a consistent compact master-detail selector rail across Running, Sleep, and Daily Biometrics.
@@ -72,6 +72,8 @@ tests/
 - `POST /api/v1/ingest/preflight` — Client-side SHA-256 batch deduplication check (`1..500` workout & sleep hashes).
 - `POST /api/v1/ingest/workout` — Multipart `.fit`, `.tcx`, `.gpx`, and `.zip` workout ingestion with RLS persistence.
 - `POST /api/v1/ingest/biometrics` — Multipart `.fit` monitoring/sleep, Garmin Connect `.json`/`.csv`, and `.zip` wellness ingestion with non-destructive `COALESCE` upserts.
+- `POST /api/v1/ingest/health-connect` — Android Health Connect webhook ingestion (body mass & body fat %) authenticated via revocable `Bearer` token (`SECURITY DEFINER` scoped RPC) or active RLS session.
+- `GET / POST / DELETE /api/v1/ingest/health-connect/token` — Manage the caller's personal revocable Health Connect webhook token under RLS.
 - `POST /api/v1/ingest/preview` — Stateless in-memory Garmin export inspector for local preview mode.
 
 ## Self-Hosted Docker Deployment

@@ -2,6 +2,7 @@
 
 import { Download, ShieldCheck, X } from "lucide-react";
 import { useMemo } from "react";
+import { HealthConnectWebhookPanel } from "@/components/dashboard/health-connect-webhook-panel";
 import type { Locale, UiDictionary } from "@/components/ui/i18n";
 import {
   buildPrivacySafeDailyCsv,
@@ -20,6 +21,7 @@ interface SyncCoverageModalProps {
   readonly workouts: readonly (ParsedWorkoutDto & { readonly trimp_banister?: number | null })[];
   readonly sleepRecords: readonly ParsedSleepRecordDto[];
   readonly dailyBiometrics: readonly ParsedDailyBiometricDto[];
+  readonly isAuthenticatedDb?: boolean;
   readonly locale: Locale;
   readonly dict: UiDictionary;
 }
@@ -42,6 +44,7 @@ export function SyncCoverageModal({
   workouts,
   sleepRecords,
   dailyBiometrics,
+  isAuthenticatedDb = false,
   locale,
   dict,
 }: SyncCoverageModalProps) {
@@ -75,7 +78,7 @@ export function SyncCoverageModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 shadow-2xl"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
@@ -193,6 +196,8 @@ export function SyncCoverageModal({
             </button>
           </div>
         </div>
+
+        {isAuthenticatedDb && <HealthConnectWebhookPanel locale={locale} />}
       </div>
     </div>
   );

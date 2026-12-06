@@ -478,6 +478,16 @@ function extractDailyBiometricPatchFromRecord(
 
   const baselineObj = asRecord(uds["baseline"]);
   const weightGrams = asNumber(uds["weightGrams"]);
+  const rawWeight = asNumber(uds["weight"]);
+  const resolvedWeightKg =
+    uds["weightKg"] ??
+    (weightGrams !== null
+      ? weightGrams / 1000
+      : rawWeight !== null
+        ? rawWeight > 1000
+          ? rawWeight / 1000
+          : rawWeight
+        : null);
   const patch: Partial<ParsedDailyBiometricDto> & { calendar_date: string } = {
     calendar_date: rawDate,
     resting_hr_bpm: boundedInt(
@@ -531,12 +541,8 @@ function extractDailyBiometricPatchFromRecord(
     total_kilocalories: boundedInt(uds["totalKilocalories"], 0, 40_000),
     moderate_intensity_min: boundedInt(uds["moderateIntensityMinutes"], 0, 1440),
     vigorous_intensity_min: boundedInt(uds["vigorousIntensityMinutes"], 0, 1440),
-    body_mass_kg: boundedFloat(
-      uds["weightKg"] ?? (weightGrams !== null ? weightGrams / 1000 : null),
-      20,
-      300,
-    ),
-    body_fat_pct: boundedFloat(uds["bodyFatPercentage"], 1, 75, 1),
+    body_mass_kg: boundedFloat(resolvedWeightKg, 20, 300),
+    body_fat_pct: boundedFloat(pickField(uds, ["bodyFatPercentage", "bodyFat"]), 1, 75, 1),
     vo2max_running: boundedFloat(pickField(uds, ["vo2MaxValue", "vo2Max"]), 10, 99, 1),
     lactate_threshold_hr_bpm: boundedInt(
       pickField(uds, ["lactateThresholdHeartRate", "lactateThresholdHrBpm"]),
@@ -585,6 +591,7 @@ function collectCandidateRecords(root: unknown): Record<string, unknown>[] {
     obj["sleepData"],
     obj["dailySummaries"],
     obj["allMetrics"],
+    obj["dateWeightList"],
   ];
   const collected: Record<string, unknown>[] = [];
   for (const list of nestedLists) {
@@ -595,6 +602,33 @@ function collectCandidateRecords(root: unknown): Record<string, unknown>[] {
       }
     }
   }
+
+  const weightSummaries = obj["dailyWeightSummaries"];
+  if (Array.isArray(weightSummaries)) {
+    for (const summaryItem of weightSummaries) {
+      const summary = asRecord(summaryItem);
+      if (!summary) continue;
+      const summaryDate = summary["summaryDate"] ?? summary["calendarDate"];
+      const appendWithDate = (rec: Record<string, unknown>) => {
+        if (rec["calendarDate"] === undefined && summaryDate !== undefined) {
+          collected.push({ ...rec, calendarDate: summaryDate });
+        } else {
+          collected.push(rec);
+        }
+      };
+      if (Array.isArray(summary["allWeightMetrics"])) {
+        for (const metric of summary["allWeightMetrics"]) {
+          const rec = asRecord(metric);
+          if (rec) appendWithDate(rec);
+        }
+      }
+      const latestWeight = asRecord(summary["latestWeight"]);
+      if (latestWeight) {
+        appendWithDate(latestWeight);
+      }
+    }
+  }
+
   return collected.length > 0 ? collected : [obj];
 }
 
@@ -815,6 +849,12 @@ export async function parseGarminWellnessCsvBytes(
       steps_count: boundedInt(pickField(rowMap, ["steps", "total_steps"]), 0, 200_000),
       active_kilocalories: boundedInt(rowMap["active_calories"], 0, 30_000),
       body_mass_kg: boundedFloat(pickField(rowMap, ["weight_kg", "weight"]), 20, 300),
+      body_fat_pct: boundedFloat(
+        pickField(rowMap, ["body_fat_pct", "body_fat_percentage", "body_fat"]),
+        1,
+        75,
+        1,
+      ),
       vo2max_running: boundedFloat(pickField(rowMap, ["vo2_max", "vo2max"]), 10, 99, 1),
     };
 

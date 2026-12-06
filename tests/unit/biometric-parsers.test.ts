@@ -538,4 +538,81 @@ describe("Garmin Connect JSON, CSV & Multi-File ZIP Wellness Pipeline", () => {
     expect(bio?.snapshot_spo2_pct).toBe(98.0);
     expect(bio?.snapshot_stress).toBe(18);
   });
+
+  it("decodes Garmin dateWeightList, dailyWeightSummaries, and CSV body_fat_pct", async () => {
+    const bodyCompJson = JSON.stringify({
+      startDate: "2026-12-01",
+      endDate: "2026-12-03",
+      dateWeightList: [
+        {
+          calendarDate: "2026-12-01",
+          weight: 74_850,
+          bodyFat: 12.6,
+          timestampGMT: 1_764_576_000_000,
+        },
+        {
+          calendarDate: "2026-12-02",
+          weight: 74.6,
+          bodyFat: 12.5,
+        },
+      ],
+    });
+
+    const bodyCompRes = await parseGarminWellnessJsonBytes(strToU8(bodyCompJson));
+    expect(bodyCompRes.ok).toBe(true);
+    if (!bodyCompRes.ok) return;
+    expect(bodyCompRes.dailyBiometrics).toHaveLength(2);
+    expect(bodyCompRes.dailyBiometrics[0]?.body_mass_kg).toBe(74.85);
+    expect(bodyCompRes.dailyBiometrics[0]?.body_fat_pct).toBe(12.6);
+    expect(bodyCompRes.dailyBiometrics[1]?.body_mass_kg).toBe(74.6);
+    expect(bodyCompRes.dailyBiometrics[1]?.body_fat_pct).toBe(12.5);
+
+    const weighInsJson = JSON.stringify({
+      dailyWeightSummaries: [
+        "ignored-non-object",
+        {
+          summaryDate: "2026-12-03",
+          allWeightMetrics: [
+            { weight: 74_900, timestampGMT: 1_764_748_800_000 },
+            { weight: 5_000 }, // implausible (< 20 kg), filtered out
+          ],
+          latestWeight: {
+            weight: 74_400,
+            bodyFat: 12.3,
+            timestampGMT: 1_764_752_400_000,
+          },
+        },
+        {
+          summaryDate: "2026-12-04",
+          allWeightMetrics: [
+            {
+              calendarDate: "2026-12-04",
+              weightKg: 74.2,
+              bodyFatPercentage: 12.1,
+            },
+          ],
+        },
+      ],
+    });
+
+    const weighInsRes = await parseGarminWellnessJsonBytes(strToU8(weighInsJson));
+    expect(weighInsRes.ok).toBe(true);
+    if (!weighInsRes.ok) return;
+    const dec03 = weighInsRes.dailyBiometrics.find((d) => d.calendar_date === "2026-12-03");
+    const dec04 = weighInsRes.dailyBiometrics.find((d) => d.calendar_date === "2026-12-04");
+    expect(dec03?.body_mass_kg).toBe(74.4);
+    expect(dec03?.body_fat_pct).toBe(12.3);
+    expect(dec04?.body_mass_kg).toBe(74.2);
+    expect(dec04?.body_fat_pct).toBe(12.1);
+
+    const csvWithFat = [
+      "Calendar Date,Weight,Body Fat Pct",
+      "2026-12-05,74.1,12.0",
+    ].join("\n");
+    const csvRes = await parseGarminWellnessCsvBytes(strToU8(csvWithFat));
+    expect(csvRes.ok).toBe(true);
+    if (!csvRes.ok) return;
+    expect(csvRes.dailyBiometrics[0]?.body_mass_kg).toBe(74.1);
+    expect(csvRes.dailyBiometrics[0]?.body_fat_pct).toBe(12.0);
+  });
 });

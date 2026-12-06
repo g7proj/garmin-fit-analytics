@@ -689,6 +689,39 @@ export type Database = {
         };
         Relationships: [];
       };
+      ingest_tokens: {
+        Row: {
+          id: string;
+          user_id: string;
+          provider: "health_connect";
+          label: string;
+          token_hash: string;
+          token_prefix: string;
+          last_used_at: string | null;
+          revoked_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          provider?: "health_connect";
+          label?: string;
+          token_hash: string;
+          token_prefix: string;
+          last_used_at?: string | null;
+          revoked_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          label?: string;
+          last_used_at?: string | null;
+          revoked_at?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -698,6 +731,13 @@ export type Database = {
           claiming_email?: string | null;
         };
         Returns: boolean;
+      };
+      ingest_health_connect_measurements: {
+        Args: {
+          p_token_hash: string;
+          p_entries: Json;
+        };
+        Returns: Json;
       };
     };
     Enums: Record<string, never>;

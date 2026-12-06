@@ -10,6 +10,7 @@ const TENANT_C_ID = "33333333-3333-4333-8333-333333333333";
 
 const EXPECTED_PUBLIC_TABLES = [
   "daily_biometrics",
+  "ingest_tokens",
   "invitation_tokens",
   "sleep_records",
   "sleep_streams",
@@ -326,6 +327,131 @@ describe("PostgreSQL Multi-Tenant Row-Level Security (RLS) Isolation Suite", () 
       [tokenHash],
     );
     expect(replayRedeem.rows[0]?.redeem_invitation_token).toBe(false);
+  });
+
+  it("isolates ingest_tokens per tenant and scopes Health Connect RPC writes to token owner", async () => {
+    const rawSecret = "gfa_hc_tenant_a_secret_0123456789abcdef";
+    const tokenHash = await sha256Hex(rawSecret);
+
+    await runAsAuthenticatedTenant(
+      TENANT_A_ID,
+      `INSERT INTO public.ingest_tokens (user_id, provider, label, token_hash, token_prefix)
+       VALUES ($1, 'health_connect', 'Pixel Phone', $2, 'gfa_hc_tenant_');`,
+      [TENANT_A_ID, tokenHash],
+    );
+
+    // Anon cannot query ingest_tokens directly
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.exec("SET LOCAL ROLE anon;");
+        return tx.query("SELECT * FROM public.ingest_tokens;");
+      }),
+    ).rejects.toThrow(/permission denied/i);
+
+    // Tenant B cannot read or revoke Tenant A's ingest_tokens
+    const tenantBRead = await runAsAuthenticatedTenant(
+      TENANT_B_ID,
+      `SELECT * FROM public.ingest_tokens;`,
+    );
+    expect(tenantBRead.rows).toHaveLength(0);
+
+    const tenantBRevoke = await runAsAuthenticatedTenant(
+      TENANT_B_ID,
+      `UPDATE public.ingest_tokens SET revoked_at = now() WHERE token_hash = $1 RETURNING id;`,
+      [tokenHash],
+    );
+    expect(tenantBRevoke.rows).toHaveLength(0);
+
+    // Seed an existing daily_biometrics row with resting_hr_bpm for Tenant A
+    await runAsAuthenticatedTenant(
+      TENANT_A_ID,
+      `INSERT INTO public.daily_biometrics (user_id, calendar_date, resting_hr_bpm)
+       VALUES ($1, '2026-12-06', 47)
+       ON CONFLICT (user_id, calendar_date) DO UPDATE SET resting_hr_bpm = 47;`,
+      [TENANT_A_ID],
+    );
+
+    // Valid token via anon role writes only to Tenant A and preserves resting_hr_bpm
+    const validRpc = await db.transaction(async (tx) => {
+      await tx.exec("SET LOCAL ROLE anon;");
+      return tx.query<{
+        ingest_health_connect_measurements: { authorized: boolean; upserted: number };
+      }>(`SELECT public.ingest_health_connect_measurements($1, $2::jsonb);`, [
+        tokenHash,
+        JSON.stringify([
+          {
+            calendar_date: "2026-12-06",
+            measured_at: "2026-12-06T07:15:00Z",
+            body_mass_kg: 74.35,
+            body_fat_pct: 12.4,
+          },
+        ]),
+      ]);
+    });
+    expect(validRpc.rows[0]?.ingest_health_connect_measurements).toEqual({
+      authorized: true,
+      upserted: 1,
+    });
+
+    const tenantABio = await runAsAuthenticatedTenant<{
+      resting_hr_bpm: number;
+      body_mass_kg: string;
+      body_fat_pct: string;
+    }>(
+      TENANT_A_ID,
+      `SELECT resting_hr_bpm, body_mass_kg, body_fat_pct FROM public.daily_biometrics WHERE calendar_date = '2026-12-06';`,
+    );
+    expect(tenantABio.rows[0]?.resting_hr_bpm).toBe(47);
+    expect(Number(tenantABio.rows[0]?.body_mass_kg)).toBe(74.35);
+    expect(Number(tenantABio.rows[0]?.body_fat_pct)).toBe(12.4);
+
+    const tenantAProfile = await runAsAuthenticatedTenant<{ body_mass_kg: string }>(
+      TENANT_A_ID,
+      `SELECT body_mass_kg FROM public.tenant_profiles WHERE user_id = $1;`,
+      [TENANT_A_ID],
+    );
+    expect(Number(tenantAProfile.rows[0]?.body_mass_kg)).toBe(74.35);
+
+    const tenantBBio = await runAsAuthenticatedTenant(
+      TENANT_B_ID,
+      `SELECT * FROM public.daily_biometrics WHERE calendar_date = '2026-12-06';`,
+    );
+    expect(tenantBBio.rows).toHaveLength(0);
+
+    // Invalid token and revoked token are rejected cleanly
+    const invalidRpc = await db.transaction(async (tx) => {
+      await tx.exec("SET LOCAL ROLE anon;");
+      return tx.query<{
+        ingest_health_connect_measurements: { authorized: boolean; upserted: number };
+      }>(`SELECT public.ingest_health_connect_measurements($1, $2::jsonb);`, [
+        "0".repeat(64),
+        JSON.stringify([{ calendar_date: "2026-12-06", body_mass_kg: 70 }]),
+      ]);
+    });
+    expect(invalidRpc.rows[0]?.ingest_health_connect_measurements).toEqual({
+      authorized: false,
+      upserted: 0,
+    });
+
+    await runAsAuthenticatedTenant(
+      TENANT_A_ID,
+      `UPDATE public.ingest_tokens SET revoked_at = now() WHERE token_hash = $1;`,
+      [tokenHash],
+    );
+
+    const revokedRpc = await db.transaction(async (tx) => {
+      await tx.exec("SET LOCAL ROLE anon;");
+      return tx.query<{
+        ingest_health_connect_measurements: { authorized: boolean; upserted: number };
+      }>(`SELECT public.ingest_health_connect_measurements($1, $2::jsonb);`, [
+        tokenHash,
+        JSON.stringify([{ calendar_date: "2026-12-06", body_mass_kg: 71 }]),
+      ]);
+    });
+    expect(revokedRpc.rows[0]?.ingest_health_connect_measurements).toEqual({
+      authorized: false,
+      upserted: 0,
+    });
   });
 
   it("cascades account erasure atomically across all child tables while preserving other tenants", async () => {

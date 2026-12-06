@@ -204,6 +204,162 @@ def _extract_vo2_from_metrics_obj(obj: Any) -> float | None:
     return None
 
 
+def _is_real_number(val: Any) -> bool:
+    return isinstance(val, (int, float)) and not isinstance(val, bool)
+
+
+def _parse_iso_date(val: Any) -> str | None:
+    if not isinstance(val, str):
+        return None
+    candidate = val.strip()
+    if len(candidate) != 10:
+        return None
+    try:
+        dt.date.fromisoformat(candidate)
+    except ValueError:
+        return None
+    return candidate
+
+
+def _extract_weight_grams(entry: dict[str, Any]) -> float | None:
+    for key in ("weightGrams", "weight", "weightKg"):
+        raw = entry.get(key)
+        if not _is_real_number(raw):
+            continue
+        val = float(raw)
+        if key == "weightKg":
+            grams = val * 1000.0 if 20.0 <= val <= 300.0 else val
+        elif key == "weight" and val <= 1000.0:
+            grams = val * 1000.0
+        else:
+            grams = val
+        if 20_000.0 <= grams <= 300_000.0:
+            return grams
+    return None
+
+
+def _extract_body_fat_pct(entry: dict[str, Any]) -> float | None:
+    for key in ("bodyFat", "bodyFatPercentage"):
+        raw = entry.get(key)
+        if not _is_real_number(raw):
+            continue
+        bf = float(raw)
+        if 1.0 <= bf <= 75.0:
+            return bf
+    return None
+
+
+def _extract_daily_body_composition_map(
+    body_comp_payload: Any,
+    weigh_ins_payload: Any = None,
+) -> dict[str, dict[str, float]]:
+    candidates: list[dict[str, Any]] = []
+
+    if isinstance(body_comp_payload, dict):
+        date_weight_list = body_comp_payload.get("dateWeightList")
+        if isinstance(date_weight_list, list):
+            for item in date_weight_list:
+                if isinstance(item, dict):
+                    candidates.append(item)
+
+    if isinstance(weigh_ins_payload, dict):
+        daily_summaries = weigh_ins_payload.get("dailyWeightSummaries")
+        if isinstance(daily_summaries, list):
+            for summary in daily_summaries:
+                if not isinstance(summary, dict):
+                    continue
+                summary_date = summary.get("summaryDate") or summary.get("calendarDate")
+                nested_items: list[Any] = []
+                all_metrics = summary.get("allWeightMetrics")
+                if isinstance(all_metrics, list):
+                    nested_items.extend(all_metrics)
+                latest_weight = summary.get("latestWeight")
+                if isinstance(latest_weight, dict):
+                    nested_items.append(latest_weight)
+                for item in nested_items:
+                    if not isinstance(item, dict):
+                        continue
+                    if item.get("calendarDate") is None and summary_date is not None:
+                        candidates.append({**item, "calendarDate": summary_date})
+                    else:
+                        candidates.append(item)
+
+    best_by_day: dict[str, tuple[float, dict[str, float]]] = {}
+    for entry in candidates:
+        day_str = _parse_iso_date(entry.get("calendarDate"))
+        if day_str is None:
+            continue
+        weight_g = _extract_weight_grams(entry)
+        if weight_g is None:
+            continue
+        bf_pct = _extract_body_fat_pct(entry)
+
+        ts_raw = entry.get("timestampGMT")
+        if not _is_real_number(ts_raw):
+            ts_raw = entry.get("date")
+        ts = float(ts_raw) if _is_real_number(ts_raw) else 0.0
+
+        metrics: dict[str, float] = {"weightGrams": round(weight_g, 1)}
+        if bf_pct is not None:
+            metrics["bodyFatPercentage"] = round(bf_pct, 1)
+
+        existing = best_by_day.get(day_str)
+        if existing is None:
+            best_by_day[day_str] = (ts, metrics)
+            continue
+
+        prev_ts, prev_metrics = existing
+        if ts > prev_ts:
+            if "bodyFatPercentage" not in metrics and "bodyFatPercentage" in prev_metrics:
+                metrics["bodyFatPercentage"] = prev_metrics["bodyFatPercentage"]
+            best_by_day[day_str] = (ts, metrics)
+        elif ts == prev_ts:
+            if "bodyFatPercentage" not in metrics and "bodyFatPercentage" in prev_metrics:
+                metrics["bodyFatPercentage"] = prev_metrics["bodyFatPercentage"]
+            best_by_day[day_str] = (ts, metrics)
+
+    return {day: payload for day, (_, payload) in best_by_day.items()}
+
+
+def _select_app_weights_to_push(
+    dashboard_payload: Any,
+    garmin_body_comp_by_day: dict[str, dict[str, float]],
+    window_dates: set[str],
+) -> list[tuple[str, float, float | None]]:
+    if not isinstance(dashboard_payload, dict) or not window_dates:
+        return []
+
+    raw_rows = dashboard_payload.get("dailyBiometrics")
+    if not isinstance(raw_rows, list):
+        return []
+
+    by_day: dict[str, tuple[float, float | None]] = {}
+    for row in raw_rows:
+        if not isinstance(row, dict):
+            continue
+        day_str = _parse_iso_date(row.get("calendar_date"))
+        if day_str is None or day_str not in window_dates or day_str in garmin_body_comp_by_day:
+            continue
+
+        raw_mass = row.get("body_mass_kg")
+        if not _is_real_number(raw_mass):
+            continue
+        mass_kg = float(raw_mass)
+        if not (20.0 <= mass_kg <= 300.0):
+            continue
+
+        raw_fat = row.get("body_fat_pct")
+        fat_pct: float | None = None
+        if _is_real_number(raw_fat):
+            bf = float(raw_fat)
+            if 1.0 <= bf <= 75.0:
+                fat_pct = round(bf, 1)
+
+        by_day[day_str] = (round(mass_kg, 2), fat_pct)
+
+    return [(day, vals[0], vals[1]) for day, vals in sorted(by_day.items())]
+
+
 def _enrich_daily_record(
     day_str: str,
     uds_payload: dict[str, Any] | None,
@@ -212,6 +368,7 @@ def _enrich_daily_record(
     race_pred_payload: Any,
     snapshot_list: Any,
     training_status: Any = None,
+    body_comp_day: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     record: dict[str, Any] = dict(uds_payload) if isinstance(uds_payload, dict) else {}
     record["calendarDate"] = day_str
@@ -275,6 +432,17 @@ def _enrich_daily_record(
                 record["snapshotSpo2Pct"] = round(float(spo2_v), 1)
             if isinstance(stress_v, (int, float)):
                 record["snapshotStress"] = int(round(stress_v))
+
+    # 5. Body weight & body fat from Garmin weight-service
+    if isinstance(body_comp_day, dict):
+        if (
+            "weightGrams" in body_comp_day
+            and "weightGrams" not in record
+            and "weightKg" not in record
+        ):
+            record["weightGrams"] = body_comp_day["weightGrams"]
+        if "bodyFatPercentage" in body_comp_day and "bodyFatPercentage" not in record:
+            record["bodyFatPercentage"] = body_comp_day["bodyFatPercentage"]
 
     return record
 
@@ -391,9 +559,26 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
         lthr_payload = _call_optional(lambda: garmin_client.get_lactate_threshold(latest=True))
         race_pred_payload = _call_optional(lambda: garmin_client.get_race_predictions())
+        body_comp_payload: Any = None
+        weigh_ins_payload: Any = None
+        body_comp_by_day: dict[str, dict[str, float]] = {}
+        window_dates: set[str] = set()
+        if args.biometrics_days > 0:
+            start_day_str = (today - dt.timedelta(days=args.biometrics_days - 1)).isoformat()
+            end_day_str = today.isoformat()
+            body_comp_payload = _call_optional(
+                lambda: garmin_client.get_body_composition(start_day_str, end_day_str)
+            )
+            weigh_ins_payload = _call_optional(
+                lambda: garmin_client.get_weigh_ins(start_day_str, end_day_str)
+            )
+            body_comp_by_day = _extract_daily_body_composition_map(
+                body_comp_payload, weigh_ins_payload
+            )
 
         for offset in range(args.biometrics_days):
             day_str = (today - dt.timedelta(days=offset)).isoformat()
+            window_dates.add(day_str)
 
             uds_payload = _call_optional(lambda d=day_str: garmin_client.get_user_summary(d))
             max_metrics = _call_optional(lambda d=day_str: garmin_client.get_max_metrics(d)) if offset < 7 else None
@@ -408,6 +593,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 race_pred_payload if offset == 0 else None,
                 snapshot_list,
                 training_status=training_status,
+                body_comp_day=body_comp_by_day.get(day_str),
             )
             if len(enriched_uds) > 1:
                 uds_bytes = json.dumps([enriched_uds]).encode("utf-8")
@@ -504,6 +690,49 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     biometrics_failures += 1
                     print(f"HRV upload failed for {day_str}: HTTP {resp.status_code}", file=sys.stderr)
 
+        weights_pushed = 0
+        if (
+            not args.no_push_weight_to_garmin
+            and args.biometrics_days > 0
+            and (body_comp_payload is not None or weigh_ins_payload is not None)
+        ):
+            try:
+                dash_resp = session.get(f"{base_url}/api/v1/dashboard", timeout=30)
+                if dash_resp.status_code == 200:
+                    dash_json = dash_resp.json()
+                    for day_str, weight_kg, body_fat_pct in _select_app_weights_to_push(
+                        dash_json, body_comp_by_day, window_dates
+                    ):
+                        ts_iso = f"{day_str}T08:00:00"
+                        pushed = False
+                        if body_fat_pct is not None:
+                            try:
+                                garmin_client.add_body_composition(
+                                    timestamp=ts_iso,
+                                    weight=weight_kg,
+                                    percent_fat=body_fat_pct,
+                                )
+                                pushed = True
+                            except Exception:
+                                pushed = False
+                        if not pushed:
+                            try:
+                                garmin_client.add_weigh_in(
+                                    weight=weight_kg,
+                                    unitKey="kg",
+                                    timestamp=ts_iso,
+                                )
+                                pushed = True
+                            except Exception:
+                                pushed = False
+                        if pushed:
+                            weights_pushed += 1
+            except Exception as exc:
+                print(
+                    f"Garmin weigh-in push-back skipped due to error: {type(exc).__name__}",
+                    file=sys.stderr,
+                )
+
         print(
             json.dumps(
                 {
@@ -516,6 +745,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     "workoutFailures": workout_failures,
                     "biometricsUploaded": biometrics_uploaded,
                     "biometricsFailures": biometrics_failures,
+                    "bodyCompositionDaysFound": len(body_comp_by_day),
+                    "weightsPushedToGarmin": weights_pushed,
                 }
             )
         )
@@ -562,6 +793,11 @@ def build_parser() -> argparse.ArgumentParser:
     sync_parser.add_argument("--app-url", help="Base URL of deployed garmin-fit-analytics app.")
     sync_parser.add_argument("--app-email", help="App account email.")
     sync_parser.add_argument("--app-password", help="App account password.")
+    sync_parser.add_argument(
+        "--no-push-weight-to-garmin",
+        action="store_true",
+        help="Disable pushing app-only body weights (e.g. from Health Connect) back to Garmin Connect.",
+    )
     sync_parser.set_defaults(func=cmd_sync)
 
     return parser
