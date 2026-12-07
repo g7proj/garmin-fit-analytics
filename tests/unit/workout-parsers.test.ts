@@ -775,5 +775,60 @@ describe("ZIP Archive Sandbox & Multi-Format Dispatcher", () => {
       expect(passiveParsed.workout.title).toBe("Recovery Mobility");
       expect(passiveParsed.workout.structured_workout).toBeNull();
     }
+
+    // speedLap targetType (12) keeps custom pace bounds in raw customTargetValueLow/High (mm/s)
+    const speedLapEnc = new Encoder();
+    speedLapEnc.onMesg(Number(Profile.MesgNum["FILE_ID"]), fileId);
+    const speedLapStep0: WorkoutStepMesg = {
+      messageIndex: 0,
+      wktStepName: "Threshold 2k",
+      intensity: "active",
+      durationType: "distance",
+      durationValue: 200_000,
+      targetType: "speedLap",
+      customTargetValueLow: 3846, // ~4:20 /km
+      customTargetValueHigh: 4167, // ~4:00 /km
+    };
+    const speedLapStep1: WorkoutStepMesg = {
+      messageIndex: 1,
+      wktStepName: "Cooldown",
+      intensity: "cooldown",
+      durationType: "time",
+      durationValue: 300_000,
+    };
+    speedLapEnc.onMesg(Number(Profile.MesgNum["WORKOUT_STEP"]), speedLapStep0);
+    speedLapEnc.onMesg(Number(Profile.MesgNum["WORKOUT_STEP"]), speedLapStep1);
+    const slLap0: LapMesg = {
+      startTime: new Date(baseMs),
+      timestamp: new Date(baseMs + 480_000),
+      totalElapsedTime: 480,
+      totalTimerTime: 480,
+      totalDistance: 2000,
+      intensity: "active",
+      wktStepIndex: 0,
+    };
+    const slLap1: LapMesg = {
+      startTime: new Date(baseMs + 480_000),
+      timestamp: new Date(baseMs + 780_000),
+      totalElapsedTime: 300,
+      totalTimerTime: 300,
+      totalDistance: 900,
+      intensity: "cooldown",
+      wktStepIndex: 1,
+    };
+    speedLapEnc.onMesg(Number(Profile.MesgNum["LAP"]), slLap0);
+    speedLapEnc.onMesg(Number(Profile.MesgNum["LAP"]), slLap1);
+    speedLapEnc.onMesg(Number(Profile.MesgNum["SESSION"]), sessionMesg);
+    const slParsed = await parseFitWorkoutBytes(speedLapEnc.close());
+    expect(slParsed.ok).toBe(true);
+    if (slParsed.ok) {
+      expect(slParsed.workout.structured_workout?.steps[0]?.target_type).toBe("pace");
+      expect(
+        slParsed.workout.structured_workout?.steps[0]?.target_pace_low_sec_per_km,
+      ).toBe(240);
+      expect(
+        slParsed.workout.structured_workout?.steps[0]?.target_pace_high_sec_per_km,
+      ).toBe(260);
+    }
   });
 });

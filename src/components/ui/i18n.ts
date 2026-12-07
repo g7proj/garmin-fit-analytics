@@ -794,12 +794,12 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "In summer heat, compare Heat-Adj EF rather than raw EF so elevated heart rate from thermoregulation isn't misread as lost fitness.",
       },
       interval_detection: {
-        title: "Unified Splits, Structured Workouts & Target Speeds",
-        what: "Combines Garmin/Kiprun structured intervals (showing both min/km pace and km/h target speed), 1Hz-derived 1 km splits with GAP, and raw Garmin laps in one switchable view.",
+        title: "Unified Splits, Structured Program & Target Pace",
+        what: "Shows Garmin/Kiprun structured program steps (keeping intervals longer than 1 km intact rather than chopped into 1 km auto-laps), exact 1Hz-derived 1 km splits with GAP, and merged Garmin laps—with duration, pace, and prescribed targets.",
         howToRead:
-          "Switch freely between Workout/Intervals, 1 km Splits, and Garmin Laps. Click any row to highlight that exact time window on the intra-run telemetry chart.",
+          "Switch freely between Program/Intervals, 1 km Splits, and Garmin Laps. Click any row to highlight that exact time window on the intra-run telemetry chart.",
         action:
-          "Use Work Only vs. Full Session in structured workouts to check Kiprun target compliance and recovery HRR 60s without duplicate tables.",
+          "Use Full Program vs. Work Only to inspect Kiprun target pace/HR compliance and HRR 60s across every phase of the workout.",
       },
       running_pr_board: {
         title: "Running Personal Records & Progression",
@@ -1452,12 +1452,12 @@ export const UI_TRANSLATIONS: Record<Locale, UiDictionary> = {
           "In estate confronta l'EF normalizzato al caldo invece dell'EF grezzo, così il sovraccarico cardiaco termico non sembra un calo di forma.",
       },
       interval_detection: {
-        title: "Split Unificati, Workout Strutturati & Target Velocità",
-        what: "Integra in un'unica scheda con switcher i workout/intervalli Garmin e Kiprun (con target sia in min/km che in km/h), gli split esatti da 1 km ricalcolati con GAP e i lap grezzi Garmin.",
+        title: "Split Unificati, Programma Strutturato & Passo Target",
+        what: "Integra in un'unica scheda gli step del programma Garmin/Kiprun (mantenendo unite le ripetute oltre 1 km divise dall'Auto-Lap), gli split esatti da 1 km con GAP e i lap Garmin fusi per step, completi di durata e passo/FC target.",
         howToRead:
-          "Passa liberamente tra Workout/Intervalli, Split 1 km e Lap Garmin. Cliccando una riga evidenzi la frazione esatta sul grafico telemetrico sopra.",
+          "Passa liberamente tra Programma/Intervalli, Split 1 km e Lap Garmin. Cliccando una riga evidenzi la frazione esatta sul grafico telemetrico sopra.",
         action:
-          "Usa 'Solo lavoro' / 'Tutta la sessione' per verificare aderenza ai target e HRR 60s su ogni ripetuta senza tabelle duplicate.",
+          "Usa 'Programma' o 'Solo lavoro' per verificare aderenza al target, tempi di percorrenza e HRR 60s senza tabelle duplicate.",
       },
       running_pr_board: {
         title: "Personal Record Corsa & Progressione",

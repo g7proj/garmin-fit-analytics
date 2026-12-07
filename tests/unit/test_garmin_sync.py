@@ -303,6 +303,33 @@ class TestGarminStructuredWorkoutSync(unittest.TestCase):
         self.assertEqual(fallback["workout_name"], "Kiprun Pyramid")
         self.assertEqual(len(fallback["steps"]), 3)
 
+    def test_extracts_nested_workout_id_and_merges_autolap_typed_splits(self) -> None:
+        workout_id = garmin_sync._extract_workout_id_from_activity(
+            {"activityId": 999},
+            {"metadataDTO": {"associatedWorkoutId": 424242}},
+        )
+        self.assertEqual(workout_id, 424242)
+
+        # Two consecutive 1km splits sharing wktStepIndex=1 must merge into 2000m step
+        typed_splits = {
+            "splits": [
+                {"type": "INTERVAL_WARMUP", "duration": 600.0, "distance": 1800.0, "wktStepIndex": 0},
+                {"type": "INTERVAL_ACTIVE", "duration": 240.0, "distance": 1000.0, "averageHR": 170, "maxHR": 176, "wktStepIndex": 1},
+                {"type": "INTERVAL_ACTIVE", "duration": 244.0, "distance": 1000.0, "averageHR": 174, "maxHR": 180, "wktStepIndex": 1},
+                {"type": "INTERVAL_COOLDOWN", "duration": 300.0, "distance": 850.0, "wktStepIndex": 2},
+            ]
+        }
+        patch = garmin_sync._extract_structured_workout_patch(
+            typed_splits,
+            None,
+            activity_meta={"activityName": "Kiprun 2000m"},
+        )
+        assert patch is not None
+        self.assertEqual(len(patch["steps"]), 3)
+        self.assertEqual(patch["steps"][1]["distance_m"], 2000.0)
+        self.assertEqual(patch["steps"][1]["duration_sec"], 484.0)
+        self.assertEqual(patch["steps"][1]["max_hr_bpm"], 180)
+
 
 if __name__ == "__main__":
     unittest.main()

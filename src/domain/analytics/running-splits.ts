@@ -408,6 +408,223 @@ export function buildStructuredSessionRows(
   return [];
 }
 
+export interface MergedGarminLapRow {
+  readonly lapIndex: number;
+  readonly wktStepIndex: number | null;
+  readonly stepName: string | null;
+  readonly intensityType: LapIntensity;
+  readonly mergedLapCount: number;
+  readonly distanceKm: number;
+  readonly durationSec: number;
+  readonly startOffsetSec: number;
+  readonly endOffsetSec: number;
+  readonly paceSecPerKm: number | null;
+  readonly avgHrBpm: number | null;
+  readonly maxHrBpm: number | null;
+  readonly cadenceSpm: number | null;
+  readonly elevationGainM: number | null;
+  readonly isBestLap: boolean;
+  readonly targetPaceLowSecPerKm: number | null;
+  readonly targetPaceHighSecPerKm: number | null;
+  readonly targetHrLowBpm: number | null;
+  readonly targetHrHighBpm: number | null;
+  readonly targetCompliance: IntervalTargetCompliance | null;
+}
+
+export interface MergedGarminLapsAnalysis {
+  readonly laps: readonly MergedGarminLapRow[];
+  readonly splitStrategy: SplitStrategy | null;
+  readonly splitDiffSecPerKm: number | null;
+  readonly paceConsistencyPct: number | null;
+}
+
+/**
+ * Merges consecutive Garmin FIT Auto-Lap splits sharing the same `wkt_step_index`
+ * so structured intervals longer than 1 km stay intact as single program steps.
+ */
+export function buildMergedGarminLaps(
+  workout: ParsedWorkoutDto,
+): MergedGarminLapsAnalysis {
+  if (workout.laps.length === 0) {
+    return {
+      laps: [],
+      splitStrategy: null,
+      splitDiffSecPerKm: null,
+      paceConsistencyPct: null,
+    };
+  }
+
+  interface AccGroup {
+    wktStepIndex: number | null;
+    intensityType: LapIntensity;
+    mergedLapCount: number;
+    distanceM: number;
+    durationSec: number;
+    startOffsetSec: number;
+    endOffsetSec: number;
+    hrSum: number;
+    hrWeight: number;
+    maxHr: number | null;
+    cadSum: number;
+    cadWeight: number;
+    elevGainSum: number;
+    hasElev: boolean;
+  }
+
+  const groups: AccGroup[] = [];
+  let cumSec = 0;
+
+  for (const lap of workout.laps) {
+    const startSec = cumSec;
+    const dur = Math.max(0, Math.round(lap.duration_sec));
+    cumSec += dur;
+    const stepIdx = lap.wkt_step_index ?? null;
+    const prev = groups[groups.length - 1];
+    const w = lap.duration_sec > 0 ? lap.duration_sec : 1;
+
+    if (prev && stepIdx !== null && prev.wktStepIndex === stepIdx) {
+      prev.mergedLapCount += 1;
+      prev.distanceM += lap.distance_m;
+      prev.durationSec += lap.duration_sec;
+      prev.endOffsetSec = cumSec;
+      if (lap.avg_hr_bpm !== null) {
+        prev.hrSum += lap.avg_hr_bpm * w;
+        prev.hrWeight += w;
+      }
+      if (lap.max_hr_bpm !== null) {
+        prev.maxHr = prev.maxHr === null ? lap.max_hr_bpm : Math.max(prev.maxHr, lap.max_hr_bpm);
+      }
+      if (lap.avg_cadence_spm !== null) {
+        prev.cadSum += lap.avg_cadence_spm * w;
+        prev.cadWeight += w;
+      }
+      if (lap.elevation_gain_m !== null) {
+        prev.elevGainSum += lap.elevation_gain_m;
+        prev.hasElev = true;
+      }
+    } else {
+      groups.push({
+        wktStepIndex: stepIdx,
+        intensityType: lap.intensity_type,
+        mergedLapCount: 1,
+        distanceM: lap.distance_m,
+        durationSec: lap.duration_sec,
+        startOffsetSec: startSec,
+        endOffsetSec: cumSec,
+        hrSum: lap.avg_hr_bpm !== null ? lap.avg_hr_bpm * w : 0,
+        hrWeight: lap.avg_hr_bpm !== null ? w : 0,
+        maxHr: lap.max_hr_bpm,
+        cadSum: lap.avg_cadence_spm !== null ? lap.avg_cadence_spm * w : 0,
+        cadWeight: lap.avg_cadence_spm !== null ? w : 0,
+        elevGainSum: lap.elevation_gain_m ?? 0,
+        hasElev: lap.elevation_gain_m !== null,
+      });
+    }
+  }
+
+  const swSteps = workout.structured_workout?.steps ?? [];
+  const stepByWktIdx = new Map<number, (typeof swSteps)[number]>();
+  for (const s of swSteps) {
+    if (s.wkt_step_index !== null && s.wkt_step_index !== undefined) {
+      stepByWktIdx.set(s.wkt_step_index, s);
+    }
+  }
+
+  const prelim = groups.map((g, idx) => {
+    const matchedStep =
+      (g.wktStepIndex !== null ? stepByWktIdx.get(g.wktStepIndex) : undefined) ??
+      (swSteps.length === groups.length ? swSteps[idx] : undefined);
+
+    const durRounded = Math.round(g.durationSec);
+    const distKm = roundTo(g.distanceM / 1000, 2);
+    const speedMps = durRounded > 0 ? g.distanceM / g.durationSec : 0;
+    const paceSecPerKm = speedMps > 0.5 ? Math.round(1000 / speedMps) : null;
+    const avgHr = g.hrWeight > 0 ? Math.round(g.hrSum / g.hrWeight) : null;
+
+    const targetPaceLow = matchedStep?.target_pace_low_sec_per_km ?? null;
+    const targetPaceHigh = matchedStep?.target_pace_high_sec_per_km ?? null;
+    const targetHrLow = matchedStep?.target_hr_low_bpm ?? null;
+    const targetHrHigh = matchedStep?.target_hr_high_bpm ?? null;
+
+    return {
+      lapIndex: idx,
+      wktStepIndex: g.wktStepIndex,
+      stepName: matchedStep?.step_name ?? null,
+      intensityType: matchedStep?.intensity_type ?? g.intensityType,
+      mergedLapCount: g.mergedLapCount,
+      distanceKm: distKm,
+      durationSec: durRounded,
+      startOffsetSec: g.startOffsetSec,
+      endOffsetSec: g.endOffsetSec,
+      paceSecPerKm,
+      avgHrBpm: avgHr,
+      maxHrBpm: g.maxHr,
+      cadenceSpm: g.cadWeight > 0 ? Math.round(g.cadSum / g.cadWeight) : null,
+      elevationGainM: g.hasElev ? Math.round(g.elevGainSum) : null,
+      targetPaceLowSecPerKm: targetPaceLow,
+      targetPaceHighSecPerKm: targetPaceHigh,
+      targetHrLowBpm: targetHrLow,
+      targetHrHighBpm: targetHrHigh,
+      targetCompliance: evaluateTargetCompliance({
+        paceSecPerKm,
+        avgHrBpm: avgHr,
+        targetPaceLowSecPerKm: targetPaceLow,
+        targetPaceHighSecPerKm: targetPaceHigh,
+        targetHrLowBpm: targetHrLow,
+        targetHrHighBpm: targetHrHigh,
+      }),
+    };
+  });
+
+  const qualifying = prelim.filter(
+    (l): l is (typeof prelim)[number] & { paceSecPerKm: number } =>
+      l.distanceKm >= 0.4 && l.paceSecPerKm !== null,
+  );
+  const fastestPace =
+    qualifying.length > 0 ? Math.min(...qualifying.map((l) => l.paceSecPerKm)) : null;
+
+  let bestMarked = false;
+  const laps: MergedGarminLapRow[] = prelim.map((l) => {
+    const isBest =
+      !bestMarked &&
+      fastestPace !== null &&
+      l.distanceKm >= 0.4 &&
+      l.paceSecPerKm === fastestPace;
+    if (isBest) bestMarked = true;
+    return { ...l, isBestLap: isBest };
+  });
+
+  let splitStrategy: SplitStrategy | null = null;
+  let splitDiffSecPerKm: number | null = null;
+  let paceConsistencyPct: number | null = null;
+
+  if (qualifying.length >= 2) {
+    const mid = Math.floor(qualifying.length / 2);
+    const first = qualifying.slice(0, mid);
+    const second = qualifying.slice(mid);
+    const avgOf = (slice: typeof qualifying): number =>
+      slice.reduce((acc, l) => acc + l.paceSecPerKm, 0) / slice.length;
+
+    const diff = Math.round(avgOf(second) - avgOf(first));
+    splitDiffSecPerKm = diff;
+    splitStrategy =
+      diff <= -3 ? "negative_split" : diff >= 3 ? "positive_split" : "even_split";
+
+    const paces = qualifying.map((l) => l.paceSecPerKm);
+    const meanPace = paces.reduce((a, b) => a + b, 0) / paces.length;
+    const variance = paces.reduce((a, p) => a + (p - meanPace) ** 2, 0) / paces.length;
+    const cvPct = (Math.sqrt(variance) / meanPace) * 100;
+    paceConsistencyPct = Math.max(0, Math.min(100, roundTo(100 - cvPct, 1)));
+  }
+
+  return {
+    laps,
+    splitStrategy,
+    splitDiffSecPerKm,
+    paceConsistencyPct,
+  };
+}
+
 /**
  * Computes cumulative elapsed timing offsets aligned 1-to-1 with `workout.laps`.
  */

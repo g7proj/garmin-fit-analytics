@@ -81,6 +81,18 @@ type PeriodFilter = "30d" | "90d" | "all";
 type DistanceFilter = "all" | "short" | "medium" | "long";
 type SortBy = "date" | "distance" | "pace" | "ef";
 
+function resolveRunDisplayTitle(w: RunningWorkoutItem): string {
+  const generic = new Set(["running", "corsa", "treadmill running", "treadmill_running", "trail running", "trail_running"]);
+  const rawTitle = w.title?.trim() ?? "";
+  if (rawTitle.length > 0 && !generic.has(rawTitle.toLowerCase())) {
+    return rawTitle;
+  }
+  const swName = w.structured_workout?.workout_name?.trim() ?? "";
+  if (swName.length > 0) return swName;
+  if (rawTitle.length > 0) return rawTitle;
+  return w.sport_category.replace("_", " ");
+}
+
 function sessionBadgeMeta(
   sessionType: RunSessionType,
   locale: Locale,
@@ -456,7 +468,7 @@ export function RunningTabView({
               </div>
               <div className="flex items-center justify-between gap-1 text-[11px] text-[var(--text-secondary)]">
                 <span className="truncate">
-                  {w.title ?? w.sport_category.replace("_", " ")}
+                  {resolveRunDisplayTitle(w)}
                 </span>
                 {w.weather_temp_c !== null && w.weather_temp_c !== undefined && (
                   <span className="shrink-0 tabular-nums text-sky-600 dark:text-sky-400">
@@ -486,7 +498,7 @@ export function RunningTabView({
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-lg font-semibold capitalize text-[var(--text-primary)]">
-                      {selectedWorkout.title ?? selectedWorkout.sport_category.replace("_", " ")}
+                      {resolveRunDisplayTitle(selectedWorkout)}
                     </h2>
                     <span
                       className={`rounded border px-2 py-0.5 text-xs font-semibold ${
@@ -846,7 +858,6 @@ export function RunningTabView({
             <RunSplitsIntervalsCard
               key={selectedWorkout.source_file_hash}
               workout={selectedWorkout}
-              detail={detail}
               intervalAnalysis={intervalAnalysis}
               streams={activeWorkoutStreams ?? null}
               highlightedWindow={activeHighlight}

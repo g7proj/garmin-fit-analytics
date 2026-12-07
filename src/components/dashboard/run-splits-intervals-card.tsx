@@ -8,22 +8,19 @@ import { formatDuration, formatPaceSecPerKm } from "@/components/ui/formatters";
 import type { Locale, UiDictionary } from "@/components/ui/i18n";
 import { MetricTooltip } from "@/components/ui/metric-tooltip";
 import {
+  buildMergedGarminLaps,
   buildOneKmSplitsFromStream,
   buildStructuredSessionRows,
-  computeLapTimingOffsets,
-  paceToSpeedKmh,
-  type UnifiedWorkoutStepRow,
 } from "@/domain/analytics/running-splits";
 import type {
   IntervalTargetCompliance,
   RunIntervalAnalysis,
 } from "@/domain/analytics/running-weather-intervals";
-import type { SingleRunDetailAnalysis, SplitStrategy } from "@/domain/analytics/workout-detail";
+import type { SplitStrategy } from "@/domain/analytics/workout-detail";
 import type { LapIntensity, ParsedWorkoutStreamsDto } from "@/domain/ingestion/workout-dto";
 
 interface RunSplitsIntervalsCardProps {
   readonly workout: RunningWorkoutItem;
-  readonly detail: SingleRunDetailAnalysis;
   readonly intervalAnalysis: RunIntervalAnalysis | null;
   readonly streams: ParsedWorkoutStreamsDto | null;
   readonly highlightedWindow: TimelineHighlightWindow | null;
@@ -37,7 +34,7 @@ type SplitViewMode = "intervals" | "km" | "laps";
 function sourceBadgeLabel(source: RunIntervalAnalysis["source"], isIt: boolean): string {
   switch (source) {
     case "workout_steps":
-      return isIt ? "Workout Garmin/Kiprun" : "Garmin/Kiprun Workout";
+      return isIt ? "Programma Garmin/Kiprun" : "Garmin/Kiprun Program";
     case "structured_laps":
       return isIt ? "Lap Strutturati" : "Structured Laps";
     case "stream_velocity":
@@ -82,22 +79,23 @@ function intensityPhaseBadge(
   }
 }
 
-function formatTargetSummary(
-  row: UnifiedWorkoutStepRow,
-): { primary: string; secondary: string | null } | null {
-  if (row.targetPaceLowSecPerKm !== null && row.targetPaceHighSecPerKm !== null) {
-    const paceStr = `${formatPaceSecPerKm(row.targetPaceLowSecPerKm).replace(" /km", "")}–${formatPaceSecPerKm(row.targetPaceHighSecPerKm)}`;
-    const speedStr =
-      row.targetSpeedLowKmh !== null && row.targetSpeedHighKmh !== null
-        ? `${row.targetSpeedLowKmh.toFixed(1)}–${row.targetSpeedHighKmh.toFixed(1)} km/h`
-        : null;
-    return { primary: paceStr, secondary: speedStr };
+function formatTargetBadgeText(params: {
+  readonly targetPaceLowSecPerKm: number | null;
+  readonly targetPaceHighSecPerKm: number | null;
+  readonly targetHrLowBpm: number | null;
+  readonly targetHrHighBpm: number | null;
+}): string | null {
+  const {
+    targetPaceLowSecPerKm,
+    targetPaceHighSecPerKm,
+    targetHrLowBpm,
+    targetHrHighBpm,
+  } = params;
+  if (targetPaceLowSecPerKm !== null && targetPaceHighSecPerKm !== null) {
+    return `${formatPaceSecPerKm(targetPaceLowSecPerKm).replace(" /km", "")}–${formatPaceSecPerKm(targetPaceHighSecPerKm)}`;
   }
-  if (row.targetHrLowBpm !== null && row.targetHrHighBpm !== null) {
-    return {
-      primary: `${row.targetHrLowBpm}–${row.targetHrHighBpm} bpm`,
-      secondary: null,
-    };
+  if (targetHrLowBpm !== null && targetHrHighBpm !== null) {
+    return `${targetHrLowBpm}–${targetHrHighBpm} bpm`;
   }
   return null;
 }
@@ -159,7 +157,6 @@ function computePaceBarPct(
 
 export function RunSplitsIntervalsCard({
   workout,
-  detail,
   intervalAnalysis,
   streams,
   highlightedWindow,
@@ -182,14 +179,14 @@ export function RunSplitsIntervalsCard({
     () => buildOneKmSplitsFromStream(streams),
     [streams],
   );
-  const lapOffsets = useMemo(
-    () => computeLapTimingOffsets(workout.laps),
-    [workout.laps],
+  const mergedGarminLaps = useMemo(
+    () => buildMergedGarminLaps(workout),
+    [workout],
   );
 
   const hasIntervalsMode = sessionRows.length > 0;
   const hasKmMode = oneKmAnalysis !== null && oneKmAnalysis.splits.length > 0;
-  const hasLapsMode = detail.splits.length > 0;
+  const hasLapsMode = mergedGarminLaps.laps.length > 0;
 
   const defaultMode: SplitViewMode = hasIntervalsMode
     ? "intervals"
@@ -197,7 +194,9 @@ export function RunSplitsIntervalsCard({
       ? "km"
       : "laps";
   const [mode, setMode] = useState<SplitViewMode>(defaultMode);
-  const [showAllSteps, setShowAllSteps] = useState(false);
+  const [showAllSteps, setShowAllSteps] = useState<boolean>(
+    Boolean(workout.structured_workout),
+  );
 
   if (!hasIntervalsMode && !hasKmMode && !hasLapsMode) {
     return null;
@@ -232,7 +231,7 @@ export function RunSplitsIntervalsCard({
         highlightedWindow.endSec === endSec,
     );
 
-  // Intervals mode helpers
+  // Intervals / Program helpers
   const workOnlyRows = sessionRows.filter((r) => r.isWorkRep);
   const hasNonWorkRows = workOnlyRows.length < sessionRows.length && workOnlyRows.length > 0;
   const displayedSessionRows =
@@ -260,17 +259,27 @@ export function RunSplitsIntervalsCard({
   const kmSlowest = kmPaces.length > 0 ? Math.max(...kmPaces) : 420;
   const kmSpan = Math.max(15, kmSlowest - kmFastest);
 
-  // Garmin laps helpers
-  const lapPaces = detail.splits
+  // Merged Garmin laps helpers
+  const lapPaces = mergedGarminLaps.laps
     .map((s) => s.paceSecPerKm)
     .filter((p): p is number => p !== null && p > 0);
   const lapFastest = lapPaces.length > 0 ? Math.min(...lapPaces) : 240;
   const lapSlowest = lapPaces.length > 0 ? Math.max(...lapPaces) : 420;
   const lapSpan = Math.max(15, lapSlowest - lapFastest);
+  const lapsHaveTargets = mergedGarminLaps.laps.some(
+    (l) =>
+      (l.targetPaceLowSecPerKm !== null && l.targetPaceHighSecPerKm !== null) ||
+      (l.targetHrLowBpm !== null && l.targetHrHighBpm !== null),
+  );
+  const hasMultipleLapTypes = mergedGarminLaps.laps.some(
+    (l) => l.intensityType !== "active" && l.intensityType !== "other",
+  );
 
-  const avgWorkSpeedKmh = intervalAnalysis
-    ? paceToSpeedKmh(intervalAnalysis.avgWorkPaceSecPerKm)
-    : null;
+  const workoutProgramName =
+    workout.structured_workout?.workout_name ??
+    intervalAnalysis?.workoutName ??
+    workout.title ??
+    null;
 
   return (
     <article className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
@@ -320,8 +329,8 @@ export function RunSplitsIntervalsCard({
             >
               {workout.structured_workout
                 ? isIt
-                  ? "Workout / Intervalli"
-                  : "Workout / Intervals"
+                  ? "Programma"
+                  : "Program"
                 : isIt
                   ? "Intervalli"
                   : "Intervals"}
@@ -354,20 +363,22 @@ export function RunSplitsIntervalsCard({
                   : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               }`}
             >
-              {isIt ? `Lap Garmin (${detail.splits.length})` : `Garmin Laps (${detail.splits.length})`}
+              {isIt
+                ? `Lap Garmin (${mergedGarminLaps.laps.length})`
+                : `Garmin Laps (${mergedGarminLaps.laps.length})`}
             </button>
           )}
         </div>
       </div>
 
-      {/* Mode 1: Workout / Intervals */}
+      {/* Mode 1: Program / Intervals */}
       {activeMode === "intervals" && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-2">
-              {(intervalAnalysis?.workoutName ?? workout.structured_workout?.workout_name) && (
-                <span className="font-medium text-[var(--text-secondary)]">
-                  {intervalAnalysis?.workoutName ?? workout.structured_workout?.workout_name}
+              {workoutProgramName && (
+                <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-2 py-0.5 font-semibold text-[var(--text-primary)]">
+                  {workoutProgramName}
                 </span>
               )}
               {intervalAnalysis && (
@@ -381,17 +392,6 @@ export function RunSplitsIntervalsCard({
               <div className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-0.5 text-[11px]">
                 <button
                   type="button"
-                  onClick={() => setShowAllSteps(false)}
-                  className={`min-h-8 rounded px-2 font-medium transition ${
-                    !showAllSteps
-                      ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
-                      : "text-[var(--text-muted)]"
-                  }`}
-                >
-                  {isIt ? `Solo lavoro (${workOnlyRows.length})` : `Work only (${workOnlyRows.length})`}
-                </button>
-                <button
-                  type="button"
                   onClick={() => setShowAllSteps(true)}
                   className={`min-h-8 rounded px-2 font-medium transition ${
                     showAllSteps
@@ -400,8 +400,19 @@ export function RunSplitsIntervalsCard({
                   }`}
                 >
                   {isIt
-                    ? `Tutta la sessione (${sessionRows.length})`
-                    : `Full session (${sessionRows.length})`}
+                    ? `Programma (${sessionRows.length})`
+                    : `Full program (${sessionRows.length})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAllSteps(false)}
+                  className={`min-h-8 rounded px-2 font-medium transition ${
+                    !showAllSteps
+                      ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                      : "text-[var(--text-muted)]"
+                  }`}
+                >
+                  {isIt ? `Solo lavoro (${workOnlyRows.length})` : `Work only (${workOnlyRows.length})`}
                 </button>
               </div>
             )}
@@ -417,10 +428,9 @@ export function RunSplitsIntervalsCard({
                   {formatPaceSecPerKm(intervalAnalysis.avgWorkPaceSecPerKm)}
                 </div>
                 <div className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
-                  {avgWorkSpeedKmh !== null ? `${avgWorkSpeedKmh.toFixed(1)} km/h` : "—"}
                   {intervalAnalysis.fastestWorkPaceSecPerKm !== null
-                    ? ` · ${isIt ? "Picco" : "Best"} ${formatPaceSecPerKm(intervalAnalysis.fastestWorkPaceSecPerKm).replace(" /km", "")}`
-                    : ""}
+                    ? `${isIt ? "Picco" : "Best"} ${formatPaceSecPerKm(intervalAnalysis.fastestWorkPaceSecPerKm)}`
+                    : "—"}
                 </div>
               </div>
 
@@ -527,19 +537,15 @@ export function RunSplitsIntervalsCard({
             <table className="w-full text-left text-xs tabular-nums">
               <thead className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
                 <tr>
-                  <th className="py-1.5 pr-2 font-medium">#</th>
+                  <th className="py-1.5 pr-2 font-medium">{showAllSteps ? (isIt ? "Fase" : "Step") : "#"}</th>
                   <th className="py-1.5 pr-2 font-medium">{isIt ? "Dist." : "Dist."}</th>
                   <th className="py-1.5 pr-2 font-medium">{isIt ? "Durata" : "Time"}</th>
-                  <th className="py-1.5 pr-2 font-medium">
-                    {isIt ? "Passo / Vel." : "Pace / Speed"}
-                  </th>
-                  <th className="w-28 py-1.5 pr-3 font-medium">
+                  <th className="py-1.5 pr-2 font-medium">{isIt ? "Passo" : "Pace"}</th>
+                  <th className="w-24 py-1.5 pr-3 font-medium">
                     {isIt ? "Vel. rel." : "Pace Bar"}
                   </th>
                   {sessionHasTargets && (
-                    <th className="py-1.5 pr-2 font-medium">
-                      {isIt ? "Target (Passo / Vel.)" : "Target (Pace / Speed)"}
-                    </th>
+                    <th className="py-1.5 pr-2 font-medium">{isIt ? "Target" : "Target"}</th>
                   )}
                   <th className="py-1.5 pr-2 font-medium">
                     {isIt ? "FC (Med/Max)" : "HR (Avg/Max)"}
@@ -552,7 +558,14 @@ export function RunSplitsIntervalsCard({
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {displayedSessionRows.map((row) => {
-                  const target = sessionHasTargets ? formatTargetSummary(row) : null;
+                  const targetText = sessionHasTargets
+                    ? formatTargetBadgeText({
+                        targetPaceLowSecPerKm: row.targetPaceLowSecPerKm,
+                        targetPaceHighSecPerKm: row.targetPaceHighSecPerKm,
+                        targetHrLowBpm: row.targetHrLowBpm,
+                        targetHrHighBpm: row.targetHrHighBpm,
+                      })
+                    : null;
                   const badge = sessionHasTargets
                     ? complianceBadge(row.targetCompliance, isIt)
                     : null;
@@ -578,7 +591,7 @@ export function RunSplitsIntervalsCard({
                       <td className="py-1.5 pr-2 font-semibold">
                         {showAllSteps ? (
                           <span
-                            className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold ${phase.className}`}
+                            className={`inline-block whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold ${phase.className}`}
                           >
                             {row.repNumber !== null ? `${phase.label} ${row.repNumber}` : phase.label}
                           </span>
@@ -589,21 +602,14 @@ export function RunSplitsIntervalsCard({
                       <td className="py-1.5 pr-2">
                         <div>{row.distance_m} m</div>
                         {row.stepName && (
-                          <div className="max-w-[130px] truncate text-[10px] text-[var(--text-muted)]">
+                          <div className="max-w-[140px] truncate text-[10px] text-[var(--text-muted)]">
                             {row.stepName}
                           </div>
                         )}
                       </td>
                       <td className="py-1.5 pr-2">{formatDuration(row.duration_sec)}</td>
-                      <td className="py-1.5 pr-2">
-                        <div className="font-semibold">
-                          {formatPaceSecPerKm(row.paceSecPerKm)}
-                        </div>
-                        {row.speedKmh !== null && (
-                          <div className="text-[10px] text-[var(--text-muted)]">
-                            {row.speedKmh.toFixed(1)} km/h
-                          </div>
-                        )}
+                      <td className="py-1.5 pr-2 font-semibold">
+                        {formatPaceSecPerKm(row.paceSecPerKm)}
                       </td>
                       <td className="py-1.5 pr-3">
                         <div className="h-2.5 w-full overflow-hidden rounded-sm bg-[var(--bg-surface-muted)]">
@@ -617,24 +623,17 @@ export function RunSplitsIntervalsCard({
                       </td>
                       {sessionHasTargets && (
                         <td className="py-1.5 pr-2">
-                          {target ? (
-                            <div className="space-y-0.5">
-                              <div className="flex flex-wrap items-center gap-1">
-                                <span className="text-[11px] font-medium text-[var(--text-secondary)]">
-                                  {target.primary}
+                          {targetText ? (
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                                {targetText}
+                              </span>
+                              {badge && (
+                                <span
+                                  className={`rounded border px-1 py-0.5 text-[10px] font-semibold ${badge.className}`}
+                                >
+                                  {badge.label}
                                 </span>
-                                {badge && (
-                                  <span
-                                    className={`rounded border px-1 py-0.5 text-[10px] font-semibold ${badge.className}`}
-                                  >
-                                    {badge.label}
-                                  </span>
-                                )}
-                              </div>
-                              {target.secondary && (
-                                <div className="text-[10px] text-[var(--text-muted)]">
-                                  {target.secondary}
-                                </div>
                               )}
                             </div>
                           ) : (
@@ -666,7 +665,7 @@ export function RunSplitsIntervalsCard({
         </>
       )}
 
-      {/* Mode 2: 1 km Splits from 1Hz Stream (with GAP & Speed) */}
+      {/* Mode 2: 1 km Splits from 1Hz Stream (with Duration & GAP) */}
       {activeMode === "km" && oneKmAnalysis && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
@@ -690,9 +689,6 @@ export function RunSplitsIntervalsCard({
             {oneKmAnalysis.avgPaceSecPerKm !== null && (
               <span className="text-[11px] text-[var(--text-muted)]">
                 {isIt ? "Media:" : "Avg:"} {formatPaceSecPerKm(oneKmAnalysis.avgPaceSecPerKm)}
-                {oneKmAnalysis.avgSpeedKmh !== null
-                  ? ` (${oneKmAnalysis.avgSpeedKmh.toFixed(1)} km/h)`
-                  : ""}
               </span>
             )}
           </div>
@@ -702,10 +698,11 @@ export function RunSplitsIntervalsCard({
               <thead className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
                 <tr>
                   <th className="py-2 pr-2">Km</th>
-                  <th className="py-2 pr-2">{isIt ? "Dist" : "Dist"}</th>
-                  <th className="py-2 pr-3">{isIt ? "Passo / Vel." : "Pace / Speed"}</th>
+                  <th className="py-2 pr-2">{isIt ? "Dist." : "Dist."}</th>
+                  <th className="py-2 pr-2">{isIt ? "Durata" : "Time"}</th>
+                  <th className="py-2 pr-3">{isIt ? "Passo" : "Pace"}</th>
                   <th className="py-2 pr-2">GAP</th>
-                  <th className="w-32 py-2 pr-3">{isIt ? "Vel. rel." : "Pace Bar"}</th>
+                  <th className="w-28 py-2 pr-3">{isIt ? "Vel. rel." : "Pace Bar"}</th>
                   <th className="py-2 pr-2">Avg / Max HR</th>
                   <th className="py-2 pr-2">Cad</th>
                   <th className="py-2 text-right">+Elev</th>
@@ -734,15 +731,9 @@ export function RunSplitsIntervalsCard({
                         </span>
                       </td>
                       <td className="py-2 pr-2">{sp.distanceKm.toFixed(2)} km</td>
-                      <td className="py-2 pr-3">
-                        <div className="font-semibold text-[var(--text-primary)]">
-                          {formatPaceSecPerKm(sp.paceSecPerKm)}
-                        </div>
-                        {sp.speedKmh !== null && (
-                          <div className="text-[10px] text-[var(--text-muted)]">
-                            {sp.speedKmh.toFixed(1)} km/h
-                          </div>
-                        )}
+                      <td className="py-2 pr-2">{formatDuration(sp.durationSec)}</td>
+                      <td className="py-2 pr-3 font-semibold text-[var(--text-primary)]">
+                        {formatPaceSecPerKm(sp.paceSecPerKm)}
                       </td>
                       <td className="py-2 pr-2 text-[var(--text-primary)]">
                         {sp.gapSecPerKm !== null
@@ -776,23 +767,30 @@ export function RunSplitsIntervalsCard({
         </>
       )}
 
-      {/* Mode 3: Raw Garmin Laps */}
+      {/* Mode 3: Merged Garmin Program Laps */}
       {activeMode === "laps" && (
         <>
-          <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-            {detail.splitStrategy && detail.splitDiffSecPerKm !== null && (
-              <span
-                className={`rounded-md px-2 py-0.5 font-semibold ${strategyBadgeClass(detail.splitStrategy)}`}
-              >
-                {strategyLabel(detail.splitStrategy, detail.splitDiffSecPerKm)}
-              </span>
-            )}
-            {detail.paceConsistencyPct !== null && (
-              <span className="rounded-md bg-[var(--bg-surface-muted)] px-2 py-0.5 text-[var(--text-secondary)]">
-                {isIt ? "Regolarità" : "Consistency"}:{" "}
-                <strong className="text-[var(--text-primary)]">
-                  {detail.paceConsistencyPct}%
-                </strong>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+            <div className="flex flex-wrap items-center gap-2">
+              {mergedGarminLaps.splitStrategy && mergedGarminLaps.splitDiffSecPerKm !== null && (
+                <span
+                  className={`rounded-md px-2 py-0.5 font-semibold ${strategyBadgeClass(mergedGarminLaps.splitStrategy)}`}
+                >
+                  {strategyLabel(mergedGarminLaps.splitStrategy, mergedGarminLaps.splitDiffSecPerKm)}
+                </span>
+              )}
+              {mergedGarminLaps.paceConsistencyPct !== null && (
+                <span className="rounded-md bg-[var(--bg-surface-muted)] px-2 py-0.5 text-[var(--text-secondary)]">
+                  {isIt ? "Regolarità" : "Consistency"}:{" "}
+                  <strong className="text-[var(--text-primary)]">
+                    {mergedGarminLaps.paceConsistencyPct}%
+                  </strong>
+                </span>
+              )}
+            </div>
+            {workoutProgramName && (
+              <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                {workoutProgramName}
               </span>
             )}
           </div>
@@ -801,43 +799,59 @@ export function RunSplitsIntervalsCard({
             <table className="w-full text-left text-xs tabular-nums">
               <thead className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
                 <tr>
-                  <th className="py-2 pr-2">#</th>
-                  <th className="py-2 pr-2">{isIt ? "Dist" : "Dist"}</th>
-                  <th className="py-2 pr-3">{isIt ? "Passo / Vel." : "Pace / Speed"}</th>
-                  <th className="w-36 py-2 pr-3">{isIt ? "Vel. rel." : "Pace Bar"}</th>
+                  <th className="py-2 pr-2">{hasMultipleLapTypes ? (isIt ? "Fase" : "Step") : "#"}</th>
+                  <th className="py-2 pr-2">{isIt ? "Dist." : "Dist."}</th>
+                  <th className="py-2 pr-2">{isIt ? "Durata" : "Time"}</th>
+                  <th className="py-2 pr-3">{isIt ? "Passo" : "Pace"}</th>
+                  <th className="w-28 py-2 pr-3">{isIt ? "Vel. rel." : "Pace Bar"}</th>
+                  {lapsHaveTargets && <th className="py-2 pr-2">Target</th>}
                   <th className="py-2 pr-2">Avg / Max HR</th>
                   <th className="py-2 pr-2">Cad</th>
                   <th className="py-2 text-right">+Elev</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)] text-[var(--text-secondary)]">
-                {detail.splits.map((sp, idx) => {
+                {mergedGarminLaps.laps.map((sp) => {
                   const speedRatio = computePaceBarPct(sp.paceSecPerKm, lapFastest, lapSpan);
-                  const speedKmh = paceToSpeedKmh(sp.paceSecPerKm);
-                  const timing = lapOffsets[idx];
-                  const active = timing
-                    ? isRowHighlighted(timing.startOffsetSec, timing.endOffsetSec)
-                    : false;
+                  const phase = intensityPhaseBadge(sp.intensityType, isIt);
+                  const targetText = lapsHaveTargets
+                    ? formatTargetBadgeText({
+                        targetPaceLowSecPerKm: sp.targetPaceLowSecPerKm,
+                        targetPaceHighSecPerKm: sp.targetPaceHighSecPerKm,
+                        targetHrLowBpm: sp.targetHrLowBpm,
+                        targetHrHighBpm: sp.targetHrHighBpm,
+                      })
+                    : null;
+                  const badge = lapsHaveTargets
+                    ? complianceBadge(sp.targetCompliance, isIt)
+                    : null;
+                  const active = isRowHighlighted(sp.startOffsetSec, sp.endOffsetSec);
 
                   return (
                     <tr
                       key={sp.lapIndex}
-                      onClick={() => {
-                        if (timing) {
-                          toggleHighlight(
-                            timing.startOffsetSec,
-                            timing.endOffsetSec,
-                            `Lap ${sp.lapIndex + 1}`,
-                          );
-                        }
-                      }}
+                      onClick={() =>
+                        toggleHighlight(
+                          sp.startOffsetSec,
+                          sp.endOffsetSec,
+                          `Lap ${sp.lapIndex + 1}`,
+                        )
+                      }
                       className={`transition ${
                         canHighlightTimeline ? "cursor-pointer hover:bg-[var(--bg-surface-muted)]" : ""
                       } ${active ? "bg-indigo-500/10" : ""}`}
                     >
                       <td className="py-2 pr-2 font-medium text-[var(--text-primary)]">
                         <span className="inline-flex items-center gap-1">
-                          <span>{sp.lapIndex + 1}</span>
+                          {hasMultipleLapTypes ? (
+                            <span
+                              className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold ${phase.className}`}
+                            >
+                              {sp.lapIndex + 1} · {phase.label}
+                            </span>
+                          ) : (
+                            <span>{sp.lapIndex + 1}</span>
+                          )}
                           {sp.isBestLap && (
                             <Award
                               className="h-3.5 w-3.5 text-amber-500"
@@ -846,16 +860,19 @@ export function RunSplitsIntervalsCard({
                           )}
                         </span>
                       </td>
-                      <td className="py-2 pr-2">{sp.distanceKm.toFixed(2)} km</td>
-                      <td className="py-2 pr-3">
-                        <div className="font-semibold text-[var(--text-primary)]">
-                          {formatPaceSecPerKm(sp.paceSecPerKm)}
-                        </div>
-                        {speedKmh !== null && (
-                          <div className="text-[10px] text-[var(--text-muted)]">
-                            {speedKmh.toFixed(1)} km/h
+                      <td className="py-2 pr-2">
+                        <div>{sp.distanceKm.toFixed(2)} km</div>
+                        {(sp.stepName || sp.mergedLapCount > 1) && (
+                          <div className="max-w-[140px] truncate text-[10px] text-[var(--text-muted)]">
+                            {sp.stepName ?? ""}
+                            {sp.stepName && sp.mergedLapCount > 1 ? " · " : ""}
+                            {sp.mergedLapCount > 1 ? `${sp.mergedLapCount} auto-lap` : ""}
                           </div>
                         )}
+                      </td>
+                      <td className="py-2 pr-2">{formatDuration(sp.durationSec)}</td>
+                      <td className="py-2 pr-3 font-semibold text-[var(--text-primary)]">
+                        {formatPaceSecPerKm(sp.paceSecPerKm)}
                       </td>
                       <td className="py-2 pr-3">
                         <div className="h-2.5 w-full overflow-hidden rounded-sm bg-[var(--bg-surface-muted)]">
@@ -867,13 +884,33 @@ export function RunSplitsIntervalsCard({
                           />
                         </div>
                       </td>
+                      {lapsHaveTargets && (
+                        <td className="py-2 pr-2">
+                          {targetText ? (
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                                {targetText}
+                              </span>
+                              {badge && (
+                                <span
+                                  className={`rounded border px-1 py-0.5 text-[10px] font-semibold ${badge.className}`}
+                                >
+                                  {badge.label}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-[var(--text-muted)]">—</span>
+                          )}
+                        </td>
+                      )}
                       <td className="py-2 pr-2">
-                        {sp.avgHr_bpm ?? "—"}
-                        {sp.maxHr_bpm ? ` / ${sp.maxHr_bpm}` : ""}
+                        {sp.avgHrBpm ?? "—"}
+                        {sp.maxHrBpm ? ` / ${sp.maxHrBpm}` : ""}
                       </td>
                       <td className="py-2 pr-2">{sp.cadenceSpm ?? "—"}</td>
                       <td className="py-2 text-right">
-                        {sp.elevationGain_m !== null ? `+${Math.round(sp.elevationGain_m)}m` : "—"}
+                        {sp.elevationGainM !== null ? `+${Math.round(sp.elevationGainM)}m` : "—"}
                       </td>
                     </tr>
                   );

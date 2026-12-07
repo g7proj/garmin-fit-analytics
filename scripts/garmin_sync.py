@@ -307,6 +307,27 @@ def _unroll_workout_steps(raw_steps: Any, out: list[dict[str, Any]]) -> None:
         )
 
 
+def _extract_workout_id_from_activity(
+    act_meta: Any,
+    act_detail: Any = None,
+) -> Any | None:
+    for container in (act_meta, act_detail):
+        if not isinstance(container, dict):
+            continue
+        for key in ("associatedWorkoutId", "workoutId"):
+            val = container.get(key)
+            if val:
+                return val
+        for nested_key in ("metadataDTO", "summaryDTO"):
+            nested = container.get(nested_key)
+            if isinstance(nested, dict):
+                for key in ("associatedWorkoutId", "workoutId"):
+                    val = nested.get(key)
+                    if val:
+                        return val
+    return None
+
+
 def _flatten_garmin_workout_steps(workout_def: Any) -> list[dict[str, Any]]:
     if not isinstance(workout_def, dict):
         return []
@@ -393,10 +414,38 @@ def _extract_structured_workout_patch(
             else None
         )
 
+        # Merge consecutive Auto-Lap splits sharing the exact same non-null wktStepIndex
+        if steps and wkt_step_index is not None and steps[-1]["wkt_step_index"] == wkt_step_index:
+            prev = steps[-1]
+            prev_dur = float(prev["duration_sec"])
+            prev_dist = float(prev["distance_m"])
+            combined_dur = round(prev_dur + duration_sec, 2)
+            combined_dist = round(prev_dist + distance_m, 2)
+            prev_hr = prev["avg_hr_bpm"]
+            if prev_hr is not None and avg_hr is not None and combined_dur > 0:
+                prev["avg_hr_bpm"] = int(
+                    round((prev_hr * max(1.0, prev_dur) + avg_hr * max(1.0, duration_sec)) / max(1.0, prev_dur + duration_sec))
+                )
+            elif avg_hr is not None and prev_hr is None:
+                prev["avg_hr_bpm"] = avg_hr
+            if max_hr is not None:
+                prev["max_hr_bpm"] = (
+                    max_hr if prev["max_hr_bpm"] is None else max(prev["max_hr_bpm"], max_hr)
+                )
+            prev["duration_sec"] = combined_dur
+            prev["distance_m"] = combined_dist
+            prev["avg_speed_mps"] = (
+                round(combined_dist / combined_dur, 3)
+                if combined_dur > 0 and combined_dist > 0
+                else prev["avg_speed_mps"]
+            )
+            continue
+
+        step_pos = len(steps)
         # Match unrolled workout_def step sequentially if intensity aligns
         matched_def: dict[str, Any] | None = None
-        if idx < len(planned_steps):
-            candidate_def = planned_steps[idx]
+        if step_pos < len(planned_steps):
+            candidate_def = planned_steps[step_pos]
             if candidate_def["intensity_type"] == intensity or intensity == "other":
                 matched_def = candidate_def
         if matched_def is None and wkt_step_index is not None:
@@ -415,7 +464,7 @@ def _extract_structured_workout_patch(
 
         steps.append(
             {
-                "step_index": idx,
+                "step_index": step_pos,
                 "wkt_step_index": wkt_step_index,
                 "step_name": step_name,
                 "intensity_type": intensity if intensity != "other" or not matched_def else matched_def["intensity_type"],
@@ -860,6 +909,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 else ""
             )
             structured_patch: dict[str, Any] | None = None
+            raw_workout_def: Any = None
+            act_detail: Any = None
             if "run" in type_key or "track" in type_key or "trail" in type_key:
                 raw_typed = _call_optional(
                     lambda a=act_id: garmin_client.get_activity_typed_splits(str(a))
@@ -878,17 +929,12 @@ def cmd_sync(args: argparse.Namespace) -> int:
                         lambda a=act_id: garmin_client.get_activity_step_details(str(a))
                     )
 
-                raw_workout_def: Any = None
-                workout_id = act_meta.get("associatedWorkoutId") or act_meta.get("workoutId")
-                if not workout_id and (raw_typed or raw_steps):
+                workout_id = _extract_workout_id_from_activity(act_meta)
+                if not workout_id:
                     act_detail = _call_optional(
                         lambda a=act_id: garmin_client.get_activity(str(a))
                     )
-                    if isinstance(act_detail, dict):
-                        workout_id = (
-                            act_detail.get("associatedWorkoutId")
-                            or act_detail.get("workoutId")
-                        )
+                    workout_id = _extract_workout_id_from_activity(act_meta, act_detail)
                 if workout_id:
                     raw_workout_def = _call_optional(
                         lambda wid=workout_id: garmin_client.get_workout_by_id(str(wid))
@@ -897,17 +943,30 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 structured_patch = _extract_structured_workout_patch(
                     raw_typed,
                     raw_steps,
-                    activity_meta=act_meta,
+                    activity_meta=act_detail if isinstance(act_detail, dict) else act_meta,
                     workout_def=raw_workout_def,
                 )
                 if structured_patch:
                     workouts_structured_found += 1
+
+            raw_name = (
+                (raw_workout_def.get("workoutName") if isinstance(raw_workout_def, dict) else None)
+                or (act_detail.get("activityName") if isinstance(act_detail, dict) else None)
+                or act_meta.get("activityName")
+            )
+            activity_name = (
+                str(raw_name).strip()[:160]
+                if isinstance(raw_name, str) and raw_name.strip()
+                else None
+            )
 
             extra_fields: dict[str, str] = {}
             if weather_patch:
                 extra_fields["weather"] = json.dumps(weather_patch)
             if structured_patch:
                 extra_fields["structured_workout"] = json.dumps(structured_patch)
+            if activity_name:
+                extra_fields["activity_name"] = activity_name
 
             resp = _upload_multipart_file(
                 session,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildMergedGarminLaps,
   buildOneKmSplitsFromStream,
   buildStructuredSessionRows,
   computeLapTimingOffsets,
@@ -278,5 +279,146 @@ describe("running-splits", () => {
 
     // Empty steady run -> []
     expect(buildStructuredSessionRows(makeWorkout(), null)).toEqual([]);
+
+    // Merged Garmin laps keep Auto-Lap 1km segments intact per wkt_step_index and attach targets
+    expect(buildMergedGarminLaps(makeWorkout()).laps).toEqual([]);
+    const splitAutoLapWorkout = makeWorkout({
+      structured_workout: {
+        workout_name: "Kiprun 2km Block",
+        source: "fit_workout_steps",
+        steps: [
+          {
+            step_index: 0,
+            wkt_step_index: 0,
+            intensity_type: "warmup",
+            duration_sec: 400,
+            distance_m: 1200,
+          },
+          {
+            step_index: 1,
+            wkt_step_index: 1,
+            step_name: "2000m @ Tempo",
+            intensity_type: "active",
+            duration_sec: 484,
+            distance_m: 2000,
+            target_type: "pace",
+            target_pace_low_sec_per_km: 235,
+            target_pace_high_sec_per_km: 250,
+          },
+          {
+            step_index: 2,
+            wkt_step_index: 2,
+            intensity_type: "cooldown",
+            duration_sec: 300,
+            distance_m: 800,
+          },
+        ],
+      },
+      laps: [
+        { ...makeLap(0, "warmup", 1200, 400), wkt_step_index: 0 },
+        { ...makeLap(1, "active", 1000, 240), wkt_step_index: 1, avg_hr_bpm: 170, max_hr_bpm: 176 },
+        { ...makeLap(2, "active", 1000, 244), wkt_step_index: 1, avg_hr_bpm: 174, max_hr_bpm: 180 },
+        { ...makeLap(3, "cooldown", 800, 300), wkt_step_index: 2, avg_hr_bpm: 142 },
+      ],
+    });
+    const mergedLaps = buildMergedGarminLaps(splitAutoLapWorkout);
+    expect(mergedLaps.laps).toHaveLength(3);
+    expect(mergedLaps.laps[1]?.mergedLapCount).toBe(2);
+    expect(mergedLaps.laps[1]?.distanceKm).toBe(2);
+    expect(mergedLaps.laps[1]?.durationSec).toBe(484);
+    expect(mergedLaps.laps[1]?.paceSecPerKm).toBe(242);
+    expect(mergedLaps.laps[1]?.maxHrBpm).toBe(180);
+    expect(mergedLaps.laps[1]?.isBestLap).toBe(true);
+    expect(mergedLaps.laps[1]?.targetPaceLowSecPerKm).toBe(235);
+    expect(mergedLaps.laps[1]?.targetCompliance).toBe("in_target");
+    expect(mergedLaps.splitStrategy).toBe("negative_split");
+  });
+
+  it("handles null sensor fields, positional program steps fallback, positive split, and single-lap strategy", () => {
+    const workoutWithNulls = makeWorkout({
+      structured_workout: {
+        source: "garmin_step_details",
+        workout_name: "Positional Fallback Run",
+        steps: [
+          {
+            step_index: 0,
+            intensity_type: "warmup",
+            duration_sec: 250,
+            distance_m: 1000,
+            target_type: "heart_rate",
+            target_hr_low_bpm: 130,
+            target_hr_high_bpm: 150,
+          },
+          {
+            step_index: 1,
+            intensity_type: "active",
+            duration_sec: 245,
+            distance_m: 1000,
+            target_type: "pace",
+            target_pace_low_sec_per_km: 240,
+            target_pace_high_sec_per_km: 255,
+          },
+          {
+            step_index: 2,
+            intensity_type: "cooldown",
+            duration_sec: 300,
+            distance_m: 1000,
+            target_type: "open",
+          },
+        ],
+      },
+      laps: [
+        {
+          ...makeLap(0, "other", 1000, 250),
+          avg_hr_bpm: null,
+          max_hr_bpm: null,
+          avg_cadence_spm: null,
+          elevation_gain_m: null,
+        },
+        {
+          ...makeLap(1, "active", 500, 120),
+          wkt_step_index: 1,
+          avg_hr_bpm: null,
+          max_hr_bpm: null,
+          avg_cadence_spm: null,
+          elevation_gain_m: null,
+        },
+        {
+          ...makeLap(2, "active", 500, 125),
+          wkt_step_index: 1,
+          avg_hr_bpm: 170,
+          max_hr_bpm: 176,
+          avg_cadence_spm: 184,
+          elevation_gain_m: 5,
+        },
+        {
+          ...makeLap(3, "cooldown", 1000, 300),
+          avg_hr_bpm: 145,
+          max_hr_bpm: 155,
+          avg_cadence_spm: 168,
+          elevation_gain_m: 2,
+        },
+      ],
+    });
+
+    const merged = buildMergedGarminLaps(workoutWithNulls);
+    expect(merged.laps).toHaveLength(3);
+    expect(merged.laps[0]?.avgHrBpm).toBeNull();
+    expect(merged.laps[0]?.cadenceSpm).toBeNull();
+    expect(merged.laps[0]?.elevationGainM).toBeNull();
+    expect(merged.laps[0]?.targetHrLowBpm).toBe(130);
+    expect(merged.laps[1]?.avgHrBpm).toBe(170);
+    expect(merged.laps[1]?.maxHrBpm).toBe(176);
+    expect(merged.laps[1]?.cadenceSpm).toBe(184);
+    expect(merged.laps[1]?.elevationGainM).toBe(5);
+    expect(merged.splitStrategy).toBe("positive_split");
+
+    const singleLapMerged = buildMergedGarminLaps(
+      makeWorkout({
+        structured_workout: null,
+        laps: [makeLap(0, "active", 1000, 280)],
+      }),
+    );
+    expect(singleLapMerged.splitStrategy).toBeNull();
   });
 });

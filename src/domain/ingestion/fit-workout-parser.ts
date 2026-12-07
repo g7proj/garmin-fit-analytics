@@ -481,16 +481,32 @@ function extractStructuredWorkoutFromFit(
     let hrLow: number | null = null;
     let hrHigh: number | null = null;
 
-    const pA = clampPaceSecPerKm(def?.customTargetSpeedLow);
-    const pB = clampPaceSecPerKm(def?.customTargetSpeedHigh);
+    const targetKind = String(def?.targetType ?? "").toLowerCase();
+    const rawValLow = def?.customTargetValueLow;
+    const rawValHigh = def?.customTargetValueHigh;
+
+    const pA =
+      clampPaceSecPerKm(def?.customTargetSpeedLow) ??
+      (targetKind.includes("speed") && typeof rawValLow === "number"
+        ? clampPaceSecPerKm(rawValLow / 1000)
+        : null);
+    const pB =
+      clampPaceSecPerKm(def?.customTargetSpeedHigh) ??
+      (targetKind.includes("speed") && typeof rawValHigh === "number"
+        ? clampPaceSecPerKm(rawValHigh / 1000)
+        : null);
 
     if (pA !== null && pB !== null) {
       targetType = "pace";
       paceLow = Math.min(pA, pB);
       paceHigh = Math.max(pA, pB);
     } else {
-      const hA = decodeFitWorkoutHrBpm(def?.customTargetHeartRateLow);
-      const hB = decodeFitWorkoutHrBpm(def?.customTargetHeartRateHigh);
+      const hA =
+        decodeFitWorkoutHrBpm(def?.customTargetHeartRateLow) ??
+        (targetKind.includes("heart") ? decodeFitWorkoutHrBpm(rawValLow) : null);
+      const hB =
+        decodeFitWorkoutHrBpm(def?.customTargetHeartRateHigh) ??
+        (targetKind.includes("heart") ? decodeFitWorkoutHrBpm(rawValHigh) : null);
       if (hA !== null && hB !== null) {
         targetType = "heart_rate";
         hrLow = Math.min(hA, hB);

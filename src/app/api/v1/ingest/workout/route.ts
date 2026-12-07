@@ -18,6 +18,57 @@ const OptionalWeatherSchema = z
   })
   .strict();
 
+const GENERIC_TITLES = new Set([
+  "",
+  "running",
+  "corsa",
+  "treadmill running",
+  "treadmill_running",
+  "trail running",
+  "trail_running",
+  "strength",
+  "forza",
+  "workout",
+  "allenamento",
+  "other",
+]);
+
+function isGenericWorkoutTitle(title: string | null | undefined): boolean {
+  if (!title) return true;
+  return GENERIC_TITLES.has(title.trim().toLowerCase());
+}
+
+function countTargets(sw: StructuredWorkoutDto | null | undefined): number {
+  if (!sw) return 0;
+  return sw.steps.filter(
+    (s) =>
+      (s.target_pace_low_sec_per_km !== null &&
+        s.target_pace_low_sec_per_km !== undefined) ||
+      (s.target_hr_low_bpm !== null && s.target_hr_low_bpm !== undefined),
+  ).length;
+}
+
+function mergeStructuredWorkouts(
+  fitSw: StructuredWorkoutDto | null | undefined,
+  connectSw: StructuredWorkoutDto | null,
+  fallbackName: string | null,
+): StructuredWorkoutDto | null {
+  const chosen = !fitSw
+    ? connectSw
+    : !connectSw
+      ? fitSw
+      : countTargets(fitSw) > countTargets(connectSw)
+        ? fitSw
+        : connectSw;
+  if (!chosen) return null;
+  const resolvedName =
+    chosen.workout_name ?? connectSw?.workout_name ?? fitSw?.workout_name ?? fallbackName;
+  return {
+    ...chosen,
+    workout_name: resolvedName,
+  };
+}
+
 export async function POST(request: Request): Promise<NextResponse> {
   const supabase = await createRlsServerClient();
   if (!supabase) {
@@ -110,6 +161,12 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
   }
 
+  const activityNameField = formData.get("activity_name");
+  const activityNamePatch =
+    typeof activityNameField === "string" && activityNameField.trim().length > 0
+      ? activityNameField.trim().slice(0, 160)
+      : null;
+
   const batchResult = await ingestWorkoutUpload(
     { filename: fileField.name, bytes: rawBytes },
     {
@@ -157,10 +214,22 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     const w = item.result.workout;
-    const resolvedStructured = structuredPatch ?? w.structured_workout ?? null;
+    const resolvedStructured = mergeStructuredWorkouts(
+      w.structured_workout,
+      structuredPatch,
+      activityNamePatch ?? w.title,
+    );
+    const candidateName = resolvedStructured?.workout_name ?? activityNamePatch;
+    const bestTitle =
+      candidateName && !isGenericWorkoutTitle(candidateName)
+        ? candidateName
+        : !isGenericWorkoutTitle(w.title)
+          ? w.title
+          : candidateName ?? w.title;
+
     const { data: existing } = await supabase
       .from("workouts")
-      .select("id")
+      .select("id, title")
       .eq("source_file_hash", w.source_file_hash)
       .maybeSingle();
 
@@ -191,21 +260,59 @@ export async function POST(request: Request): Promise<NextResponse> {
           weatherUpdatedCount += 1;
         }
       }
+
+      const structuredAndTitlePatch: {
+        structured_workout?: StructuredWorkoutDto;
+        title?: string;
+      } = {};
       if (resolvedStructured !== null) {
+        structuredAndTitlePatch.structured_workout = resolvedStructured;
+      }
+      if (bestTitle && isGenericWorkoutTitle(existing.title)) {
+        structuredAndTitlePatch.title = bestTitle;
+      }
+
+      if (
+        structuredAndTitlePatch.structured_workout !== undefined ||
+        structuredAndTitlePatch.title !== undefined
+      ) {
         const { data: structuredRows, error: structuredErr } = await supabase
           .from("workouts")
-          .update({
-            structured_workout: resolvedStructured,
-          })
+          .update(structuredAndTitlePatch)
           .eq("id", existing.id)
           .eq("user_id", user.id)
           .select("id");
-        if (structuredErr) {
+        if (structuredErr && structuredAndTitlePatch.title !== undefined) {
+          // Graceful fallback if structured_workout migration has not been run yet
+          await supabase
+            .from("workouts")
+            .update({ title: structuredAndTitlePatch.title })
+            .eq("id", existing.id)
+            .eq("user_id", user.id);
+          structuredErrors.push(structuredErr.message);
+        } else if (structuredErr) {
           structuredErrors.push(structuredErr.message);
         } else if (structuredRows && structuredRows.length > 0) {
           structuredUpdatedCount += 1;
         }
       }
+
+      // Backfill wkt_step_index and fixed intensity_type onto existing laps when present
+      if (w.laps.some((l) => l.wkt_step_index !== null && l.wkt_step_index !== undefined)) {
+        for (const lap of w.laps) {
+          if (lap.wkt_step_index === null || lap.wkt_step_index === undefined) continue;
+          await supabase
+            .from("workout_laps")
+            .update({
+              wkt_step_index: lap.wkt_step_index,
+              intensity_type: lap.intensity_type,
+            })
+            .eq("workout_id", existing.id)
+            .eq("user_id", user.id)
+            .eq("lap_index", lap.lap_index);
+        }
+      }
+
       skippedDuplicateCount += 1;
       entryReports.push({
         entryName: item.entryName,
@@ -232,7 +339,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       source_file_hash: w.source_file_hash,
       source_format: w.source_format,
       parser_version: w.parser_version,
-      title: w.title,
+      title: bestTitle,
       sport_category: w.sport_category,
       garmin_sport_raw: w.garmin_sport_raw,
       garmin_sub_sport_raw: w.garmin_sub_sport_raw,
